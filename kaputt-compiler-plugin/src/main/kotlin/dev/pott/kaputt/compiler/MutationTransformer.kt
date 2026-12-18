@@ -273,7 +273,7 @@ class MutationTransformer(
                 description = "replaced '${expression.value}' with '$mutated'",
                 element = expression,
             ) { _ ->
-                IrConstImpl(
+                constOf(
                     expression.startOffset,
                     expression.endOffset,
                     expression.type,
@@ -410,8 +410,30 @@ class MutationTransformer(
                 IrConstKind.Double -> 0.0
                 else -> 0
             }
-        return IrConstImpl(value.startOffset, value.endOffset, value.type, kind, zero)
+        return constOf(value.startOffset, value.endOffset, value.type, kind, zero)
     }
+
+    // The typed companion factories exist on every supported Kotlin line, unlike the untyped
+    // top-level IrConstImpl(start, end, type, kind, value) factory, which Kotlin 2.5 removed.
+    private fun constOf(
+        startOffset: Int,
+        endOffset: Int,
+        type: IrType,
+        kind: IrConstKind,
+        value: Any?,
+    ): IrConst =
+        when (kind) {
+            IrConstKind.Int -> IrConstImpl.int(startOffset, endOffset, type, value as Int)
+            IrConstKind.Long -> IrConstImpl.long(startOffset, endOffset, type, value as Long)
+            IrConstKind.Short -> IrConstImpl.short(startOffset, endOffset, type, value as Short)
+            IrConstKind.Byte -> IrConstImpl.byte(startOffset, endOffset, type, value as Byte)
+            IrConstKind.Float -> IrConstImpl.float(startOffset, endOffset, type, value as Float)
+            IrConstKind.Double -> IrConstImpl.double(startOffset, endOffset, type, value as Double)
+            IrConstKind.Char -> IrConstImpl.char(startOffset, endOffset, type, value as Char)
+            IrConstKind.String -> IrConstImpl.string(startOffset, endOffset, type, value as String)
+            IrConstKind.Boolean -> IrConstImpl.boolean(startOffset, endOffset, type, value as Boolean)
+            IrConstKind.Null -> IrConstImpl.constNull(startOffset, endOffset, type)
+        }
 
     private fun kindFor(value: IrExpression): IrConstKind =
         when (value.type.classifierOrNull) {

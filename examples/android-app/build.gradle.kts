@@ -1,6 +1,6 @@
 plugins {
-    id("com.android.application") version "8.7.3"
-    kotlin("android") version "2.4.10"
+    id("com.android.application") version "8.8.2"
+    kotlin("android") version "2.5.0"
     id("dev.pott.kaputt")
 }
 

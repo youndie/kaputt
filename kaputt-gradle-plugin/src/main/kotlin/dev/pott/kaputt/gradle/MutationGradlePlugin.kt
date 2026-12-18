@@ -609,7 +609,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         private const val DEFAULT_STALL_SECONDS = 30L
         private const val DEFAULT_BATCH_SIZE = 25
         private const val DEFAULT_BASELINE_TIMEOUT_SECONDS = 1800L
-        const val SUPPORTED_KOTLIN_PREFIX = "2.4."
+        const val SUPPORTED_KOTLIN_PREFIX = "2.5."
         private const val MUTATION_DIR = "mutation"
 
         private val INSTRUMENTED_PLATFORMS =
