@@ -27,6 +27,11 @@ object MutationTestRunner {
     /** Stop a mutant's run after the first test class with a failure. */
     const val FAIL_FAST_ARG = "--fail-fast"
 
+    /** The test task's framework, `platform` or `junit4`, as the plugin read it. */
+    const val FRAMEWORK_ARG_PREFIX = "--framework="
+    const val FRAMEWORK_PLATFORM = "platform"
+    const val FRAMEWORK_JUNIT4 = "junit4"
+
     /** File of `id<TAB>Class#method,...` lines, one mutant per line. */
     const val BATCH_ARG_PREFIX = "--batch="
 
@@ -44,6 +49,7 @@ object MutationTestRunner {
         val exit =
             try {
                 val failFast = FAIL_FAST_ARG in args
+                framework = args.valuesOf(FRAMEWORK_ARG_PREFIX).firstOrNull()
                 val batch = args.firstOrNull { it.startsWith(BATCH_ARG_PREFIX) }
                 if (batch != null) {
                     runBatch(File(batch.removePrefix(BATCH_ARG_PREFIX)), failFast)
@@ -136,8 +142,10 @@ object MutationTestRunner {
      * Whichever framework the consumer's test classpath carries. Each driver
      * is only loaded once chosen, so the absent one is never linked.
      */
+    private var framework: String? = null
+
     private fun driver(): TestDriver? =
-        TestDrivers.forClasspath(Thread.currentThread().contextClassLoader).also {
+        TestDrivers.forClasspath(Thread.currentThread().contextClassLoader, framework).also {
             if (it == null) println("No JUnit 4 or JUnit Platform on the test classpath")
         }
 
@@ -217,6 +225,7 @@ object MutationTestRunner {
             METHOD_ARG_PREFIX,
             BATCH_ARG_PREFIX,
             FAIL_FAST_ARG,
+            FRAMEWORK_ARG_PREFIX,
         )
 
     private val OPAQUE_RUNNERS = listOf("Robolectric", "AndroidJUnit4")

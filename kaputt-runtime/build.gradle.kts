@@ -35,6 +35,9 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation("junit:junit:4.13.2")
+            // Both frameworks on one classpath, as in a JUnit Platform suite
+            // that carries junit:junit through the vintage engine or ui-test.
+            implementation("org.junit.platform:junit-platform-launcher:1.14.4")
         }
     }
 }

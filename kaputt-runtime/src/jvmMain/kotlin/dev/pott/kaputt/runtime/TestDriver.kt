@@ -31,12 +31,27 @@ internal interface TestDriver {
 internal fun groupByClass(methods: List<String>): List<List<String>> = methods.groupBy { it.substringBefore('#') }.values.toList()
 
 internal object TestDrivers {
-    fun forClasspath(loader: ClassLoader): TestDriver? =
-        when {
-            loader.canLoad("org.junit.runner.JUnitCore") -> JUnit4Driver(loader)
-            loader.canLoad("org.junit.platform.launcher.core.LauncherFactory") -> PlatformDriver(loader)
+    /**
+     * The framework the module's own test task runs on, when the plugin knows
+     * it. A JUnit Platform suite often carries `junit:junit` as well, through
+     * the vintage engine or a library such as Compose's ui-test, and judging by
+     * the classpath alone then picks the JUnit 4 driver, which finds no tests.
+     * Without a known framework, JUnit 4 wins as before.
+     */
+    fun forClasspath(
+        loader: ClassLoader,
+        framework: String? = null,
+    ): TestDriver? {
+        val junit4 = loader.canLoad("org.junit.runner.JUnitCore")
+        val platform = loader.canLoad("org.junit.platform.launcher.core.LauncherFactory")
+        return when {
+            framework == MutationTestRunner.FRAMEWORK_PLATFORM && platform -> PlatformDriver(loader)
+            framework == MutationTestRunner.FRAMEWORK_JUNIT4 && junit4 -> JUnit4Driver(loader)
+            junit4 -> JUnit4Driver(loader)
+            platform -> PlatformDriver(loader)
             else -> null
         }
+    }
 
     private fun ClassLoader.canLoad(name: String): Boolean =
         try {

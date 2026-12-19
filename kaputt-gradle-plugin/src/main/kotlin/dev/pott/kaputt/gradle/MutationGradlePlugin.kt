@@ -1,9 +1,12 @@
 package dev.pott.kaputt.gradle
 
 import dev.pott.kaputt.compiler.MutationPluginNames
+import dev.pott.kaputt.runtime.MutationTestRunner
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.junit.JUnitOptions
+import org.gradle.api.tasks.testing.junitplatform.JUnitPlatformOptions
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerPluginSupportPlugin
@@ -433,6 +436,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                     .toList()
             },
         )
+        run.testFramework.set(project.provider { frameworkOf(testTask.get()) })
         run.javaLauncher.set(project.provider { testTask.get().javaLauncher.get() })
         return run
     }
@@ -442,6 +446,13 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
      * minus coverage agents: line coverage is meaningless for a mutant run, and
      * re-instrumenting every class in every fork dominated the runtime.
      */
+    private fun frameworkOf(test: Test): String? =
+        when (test.options) {
+            is JUnitPlatformOptions -> MutationTestRunner.FRAMEWORK_PLATFORM
+            is JUnitOptions -> MutationTestRunner.FRAMEWORK_JUNIT4
+            else -> null
+        }
+
     private fun jvmArgumentsOf(test: Test): List<String> {
         val args = test.allJvmArgs
         val filtered = mutableListOf<String>()

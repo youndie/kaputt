@@ -147,6 +147,7 @@ object JvmTestCommand {
         jvmArgs: List<String> = emptyList(),
         includePatterns: List<String> = emptyList(),
         excludePatterns: List<String> = emptyList(),
+        testFramework: String? = null,
     ): File {
         argFile.parentFile.mkdirs()
         argFile.writeText(
@@ -160,6 +161,9 @@ object JvmTestCommand {
                 }
                 includePatterns.forEach { p ->
                     appendLine(quoteArg("${MutationTestRunner.INCLUDE_ARG_PREFIX}$p"))
+                }
+                if (testFramework != null) {
+                    appendLine(quoteArg("${MutationTestRunner.FRAMEWORK_ARG_PREFIX}$testFramework"))
                 }
                 excludePatterns.forEach { p ->
                     appendLine(quoteArg("${MutationTestRunner.EXCLUDE_ARG_PREFIX}$p"))
