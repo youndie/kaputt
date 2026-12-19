@@ -44,6 +44,11 @@ abstract class TargetRun {
     @get:Input
     abstract val environment: MapProperty<String, String>
 
+    /** `platform` or `junit4`, from the jvm test task's framework; absent when neither. */
+    @get:Input
+    @get:Optional
+    abstract val testFramework: Property<String>
+
     /** Gradle test filter patterns of the module's test task. */
     @get:Input
     abstract val includePatterns: ListProperty<String>

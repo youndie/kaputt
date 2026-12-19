@@ -55,6 +55,27 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN a JUnit Platform suite with junit 4 on its classpath WHEN mutationTest runs THEN the tests are found`() {
+        // Compose ui-test and the vintage engine bring junit:junit into suites
+        // that run on JUnit Platform; the driver must follow the test task.
+        writeProject(
+            withTest = true,
+            testDependencies =
+                """
+                testImplementation(kotlin("test-junit5"))
+                testRuntimeOnly("junit:junit:4.13.2")
+                testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+                """.trimIndent(),
+            extraConfig = "tasks.test { useJUnitPlatform() }",
+        )
+
+        val output = run("mutationTest").output
+
+        assertTrue("has no tests" !in output, "the suite was not found:\n$output")
+        assertContains(output, "KILLED ")
+    }
+
+    @Test
     fun `GIVEN a module without tests WHEN mutationTest runs THEN it says so instead of scoring zero`() {
         writeProject(withTest = false)
 
@@ -76,6 +97,7 @@ class MutationWiringTest {
     private fun writeProject(
         withTest: Boolean,
         extraConfig: String = "",
+        testDependencies: String = "testImplementation(kotlin(\"test-junit\"))",
     ) {
         File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\n")
         File(projectDir, "build.gradle.kts").writeText(
@@ -85,7 +107,9 @@ class MutationWiringTest {
                 id("dev.pott.kaputt")
             }
             repositories { mavenCentral(); mavenLocal() }
-            dependencies { testImplementation(kotlin("test-junit")) }
+            dependencies {
+            $testDependencies
+            }
             $extraConfig
             """.trimIndent(),
         )

@@ -782,6 +782,7 @@ abstract class MutationTestTask : DefaultTask() {
                     jvmArgs = run.jvmArgs.get(),
                     includePatterns = run.includePatterns.get(),
                     excludePatterns = run.excludePatterns.get(),
+                    testFramework = run.testFramework.orNull,
                 )
             } else {
                 null
