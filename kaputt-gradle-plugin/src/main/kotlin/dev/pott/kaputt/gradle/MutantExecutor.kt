@@ -30,11 +30,13 @@ class MutantExecutor(
         timeoutSeconds: Long,
         stallSeconds: Long = 0,
         stopOnFailure: Boolean = false,
+        workingDir: File? = null,
     ): ProcessOutcome {
         val logFile = logsDir.resolve("$logName.log")
         val start = System.nanoTime()
         val builder =
             ProcessBuilder(command)
+                .directory(workingDir)
                 .redirectErrorStream(true)
                 .redirectOutput(logFile)
         builder.environment().putAll(environment)
