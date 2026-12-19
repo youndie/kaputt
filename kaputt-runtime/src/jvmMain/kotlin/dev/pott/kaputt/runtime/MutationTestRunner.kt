@@ -30,6 +30,12 @@ object MutationTestRunner {
     /** Prefix of a per-mutant verdict line in batch mode. */
     const val VERDICT_PREFIX = "MUTANT "
 
+    /**
+     * Separates test ids in the coverage and batch files. A Kotlin test name
+     * may hold commas and spaces, but not a semicolon on the JVM.
+     */
+    const val TEST_SEPARATOR = ';'
+
     /** Prefix of the line a driver prints for each failing test. */
     const val FAILURE_PREFIX = "FAILED: "
 
@@ -149,7 +155,7 @@ object MutationTestRunner {
             val methods =
                 line
                     .substringAfter('\t', "")
-                    .split(',')
+                    .split(TEST_SEPARATOR)
                     .filter(String::isNotBlank)
             setActiveMutation(id)
             val code =

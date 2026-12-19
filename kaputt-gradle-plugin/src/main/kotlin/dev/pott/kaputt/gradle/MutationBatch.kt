@@ -27,7 +27,7 @@ object MutationBatch {
 
     fun fileContent(entries: List<Entry>): String =
         entries.joinToString(separator = "\n") { entry ->
-            "${entry.id}\t${entry.tests.joinToString(separator = ",")}"
+            "${entry.id}\t${entry.tests.joinToString(separator = MutationTestRunner.TEST_SEPARATOR.toString())}"
         }
 
     /** Verdicts the fork reported, by mutation id; a missing id never ran. */

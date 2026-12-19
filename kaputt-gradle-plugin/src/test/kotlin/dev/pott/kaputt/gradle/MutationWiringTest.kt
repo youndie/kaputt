@@ -55,6 +55,46 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN a test name with a comma WHEN mutationTest batches mutants THEN the test is found`() {
+        // JUnit Platform: it refuses a method it cannot find, where JUnit 4
+        // reports a failure and the mutant would pass for killed.
+        writeProject(withTest = false)
+        File(projectDir, "build.gradle.kts").writeText(
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm") version "$KOTLIN_VERSION"
+                id("dev.pott.kaputt")
+            }
+            repositories { mavenCentral(); mavenLocal() }
+            dependencies {
+                testImplementation(kotlin("test-junit5"))
+                testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+            }
+            tasks.test { useJUnitPlatform() }
+            """.trimIndent(),
+        )
+        File(projectDir, "src/test/kotlin/ScoreTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+
+            class ScoreTest {
+                @Test
+                fun `a tie is not a win, and one point more is`() {
+                    assertEquals(false, isWinning(1, 1))
+                    assertEquals(true, isWinning(2, 1))
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val output = run("mutationTest").output
+
+        assertTrue("] ERROR " !in output, "a mutant could not run its tests:\n$output")
+        assertContains(output, "KILLED ")
+    }
+
+    @Test
     fun `GIVEN a module without tests WHEN mutationTest runs THEN it says so instead of scoring zero`() {
         writeProject(withTest = false)
 
