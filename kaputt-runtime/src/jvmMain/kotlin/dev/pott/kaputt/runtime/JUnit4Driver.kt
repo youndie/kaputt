@@ -3,8 +3,8 @@ package dev.pott.kaputt.runtime
 import org.junit.runner.Description
 import org.junit.runner.JUnitCore
 import org.junit.runner.Request
-import org.junit.runner.Result
 import org.junit.runner.manipulation.Filter
+import org.junit.runner.notification.Failure
 import org.junit.runner.notification.RunListener
 import java.lang.reflect.Modifier
 
@@ -12,26 +12,48 @@ import java.lang.reflect.Modifier
 internal class JUnit4Driver(
     private val loader: ClassLoader,
 ) : TestDriver {
-    override fun runClasses(classNames: List<String>): Int {
+    override fun runClasses(
+        classNames: List<String>,
+        failFast: Boolean,
+    ): Int {
         val classes = load(classNames)
         if (classes.isEmpty()) return MutationTestRunner.EXIT_NO_TESTS
         reportOpaqueRunners(classes)
-        return report(newCore().run(*classes.toTypedArray()))
+        val groups = if (failFast) classes.map(::listOf) else listOf(classes)
+        return runGroups(groups.map { group -> Request.classes(*group.toTypedArray()) })
     }
 
-    override fun runMethods(methods: List<String>): Int {
+    override fun runMethods(
+        methods: List<String>,
+        failFast: Boolean,
+    ): Int {
         val wanted = methods.toSet()
         val classes = load(methods.map { it.substringBefore('#') }.distinct())
         if (classes.isEmpty()) return MutationTestRunner.EXIT_NO_TESTS
-        val request =
-            Request.classes(*classes.toTypedArray()).filterWith(
-                object : Filter() {
-                    override fun shouldRun(description: Description): Boolean = coverageSelects(description, wanted)
+        val filter =
+            object : Filter() {
+                override fun shouldRun(description: Description): Boolean = coverageSelects(description, wanted)
 
-                    override fun describe(): String = "mutation coverage selection"
-                },
-            )
-        return report(newCore().run(request))
+                override fun describe(): String = "mutation coverage selection"
+            }
+        val groups = if (failFast) classes.map(::listOf) else listOf(classes)
+        return runGroups(groups.map { group -> Request.classes(*group.toTypedArray()).filterWith(filter) })
+    }
+
+    /** Runs the requests in order, stopping after the first one with a failure. */
+    private fun runGroups(requests: List<Request>): Int {
+        val core = newCore()
+        printedFailures = 0
+        var runCount = 0
+        var failureCount = 0
+        for (request in requests) {
+            val result = core.run(request)
+            runCount += result.runCount
+            failureCount += result.failureCount
+            if (failureCount > 0) break
+        }
+        println("Tests run: $runCount, failures: $failureCount")
+        return if (failureCount == 0) MutationTestRunner.EXIT_SUCCESS else MutationTestRunner.EXIT_FAILURES
     }
 
     override fun testClassNames(candidates: List<String>): List<String> = load(candidates).map { it.name }
@@ -46,12 +68,22 @@ internal class JUnit4Driver(
                 }
             }.filter(::isRunnableTestClass)
 
+    private var printedFailures = 0
+
     private fun newCore(): JUnitCore =
         JUnitCore().apply {
             addListener(
                 object : RunListener() {
                     override fun testStarted(description: Description) {
                         mutationCurrentTest("${description.className}#${description.methodName}")
+                    }
+
+                    // Printed as it happens, like the platform driver does, so the
+                    // parent can stop a fork whose verdict is already decided.
+                    override fun testFailure(failure: Failure) {
+                        if (printedFailures++ >= MAX_PRINTED_FAILURES) return
+                        println("${MutationTestRunner.FAILURE_PREFIX}${failure.testHeader}: ${failure.message}")
+                        System.out.flush()
                     }
 
                     override fun testFinished(description: Description) {
@@ -62,18 +94,6 @@ internal class JUnit4Driver(
                 },
             )
         }
-
-    private fun report(result: Result): Int {
-        println("Tests run: ${result.runCount}, failures: ${result.failureCount}")
-        result.failures.take(MAX_PRINTED_FAILURES).forEach { failure ->
-            println("${MutationTestRunner.FAILURE_PREFIX}${failure.testHeader}: ${failure.message}")
-        }
-        return if (result.wasSuccessful()) {
-            MutationTestRunner.EXIT_SUCCESS
-        } else {
-            MutationTestRunner.EXIT_FAILURES
-        }
-    }
 
     /**
      * Runners that load the code under test in their own classloader, such as

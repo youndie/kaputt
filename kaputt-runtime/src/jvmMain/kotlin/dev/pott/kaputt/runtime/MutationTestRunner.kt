@@ -24,6 +24,9 @@ object MutationTestRunner {
     /** `Class#method` selected from coverage; only these tests run. */
     const val METHOD_ARG_PREFIX = "--method="
 
+    /** Stop a mutant's run after the first test class with a failure. */
+    const val FAIL_FAST_ARG = "--fail-fast"
+
     /** File of `id<TAB>Class#method,...` lines, one mutant per line. */
     const val BATCH_ARG_PREFIX = "--batch="
 
@@ -40,9 +43,10 @@ object MutationTestRunner {
     fun main(args: Array<String>) {
         val exit =
             try {
+                val failFast = FAIL_FAST_ARG in args
                 val batch = args.firstOrNull { it.startsWith(BATCH_ARG_PREFIX) }
                 if (batch != null) {
-                    runBatch(File(batch.removePrefix(BATCH_ARG_PREFIX)))
+                    runBatch(File(batch.removePrefix(BATCH_ARG_PREFIX)), failFast)
                 } else {
                     run(
                         classDirs =
@@ -53,6 +57,7 @@ object MutationTestRunner {
                         includes = args.valuesOf(INCLUDE_ARG_PREFIX),
                         excludes = args.valuesOf(EXCLUDE_ARG_PREFIX),
                         methods = args.valuesOf(METHOD_ARG_PREFIX),
+                        failFast = failFast,
                     )
                 }
             } catch (t: Throwable) {
@@ -103,9 +108,10 @@ object MutationTestRunner {
         includes: List<String>,
         excludes: List<String>,
         methods: List<String> = emptyList(),
+        failFast: Boolean = false,
     ): Int {
         val driver = driver() ?: return EXIT_NO_TESTS
-        if (methods.isNotEmpty()) return driver.runMethods(methods)
+        if (methods.isNotEmpty()) return driver.runMethods(methods, failFast)
         val allNames =
             selectByPatterns(
                 classNames = classDirs.flatMap(::scanClassNames).distinct(),
@@ -123,7 +129,7 @@ object MutationTestRunner {
                 selected
             }
         if (classes.isEmpty()) return EXIT_NO_TESTS
-        return driver.runClasses(classes)
+        return driver.runClasses(classes, failFast)
     }
 
     /**
@@ -142,7 +148,10 @@ object MutationTestRunner {
      * runs. Each verdict is printed as it is decided, which also keeps the
      * parent's stall detection fed.
      */
-    private fun runBatch(batchFile: File): Int {
+    private fun runBatch(
+        batchFile: File,
+        failFast: Boolean,
+    ): Int {
         val driver = driver() ?: return EXIT_NO_TESTS
         batchFile.readLines().filter(String::isNotBlank).forEach { line ->
             val id = line.substringBefore('\t')
@@ -154,7 +163,7 @@ object MutationTestRunner {
             setActiveMutation(id)
             val code =
                 try {
-                    driver.runMethods(methods)
+                    driver.runMethods(methods, failFast)
                 } catch (t: Throwable) {
                     t.printStackTrace()
                     EXIT_INTERNAL_ERROR
@@ -207,6 +216,7 @@ object MutationTestRunner {
             EXCLUDE_ARG_PREFIX,
             METHOD_ARG_PREFIX,
             BATCH_ARG_PREFIX,
+            FAIL_FAST_ARG,
         )
 
     private val OPAQUE_RUNNERS = listOf("Robolectric", "AndroidJUnit4")

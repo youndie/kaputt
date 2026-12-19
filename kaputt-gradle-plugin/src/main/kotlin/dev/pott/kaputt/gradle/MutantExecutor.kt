@@ -4,12 +4,15 @@ import dev.pott.kaputt.runtime.MUTATION_ENV
 import dev.pott.kaputt.runtime.MUTATION_PROPERTY
 import dev.pott.kaputt.runtime.MutationTestRunner
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 
 data class ProcessOutcome(
     val exitCode: Int?,
     val timedOut: Boolean,
     val durationMs: Long,
+    /** Ended by the parent once the log showed a failing test. */
+    val stoppedOnFailure: Boolean = false,
 )
 
 /** Launches one process per mutant run and classifies by exit code. */
@@ -26,6 +29,7 @@ class MutantExecutor(
         logName: String,
         timeoutSeconds: Long,
         stallSeconds: Long = 0,
+        stopOnFailure: Boolean = false,
     ): ProcessOutcome {
         val logFile = logsDir.resolve("$logName.log")
         val start = System.nanoTime()
@@ -35,17 +39,20 @@ class MutantExecutor(
                 .redirectOutput(logFile)
         builder.environment().putAll(environment)
         val process = builder.start()
-        val finished = process.awaitWhileProgressing(logFile, timeoutSeconds, stallSeconds)
-        if (!finished) {
+        val end = process.awaitWhileProgressing(logFile, timeoutSeconds, stallSeconds, stopOnFailure)
+        if (end != End.FINISHED) {
             process.destroyForcibly()
             process.waitFor(KILL_GRACE_SECONDS, TimeUnit.SECONDS)
         }
-        return ProcessOutcome(
-            exitCode = if (finished) process.exitValue() else null,
-            timedOut = !finished,
-            durationMs = (System.nanoTime() - start) / NANOS_PER_MILLI,
-        )
+        val durationMs = (System.nanoTime() - start) / NANOS_PER_MILLI
+        return when (end) {
+            End.FINISHED -> ProcessOutcome(process.exitValue(), timedOut = false, durationMs = durationMs)
+            End.FAILED -> ProcessOutcome(MutationTestRunner.EXIT_FAILURES, false, durationMs, stoppedOnFailure = true)
+            End.HUNG -> ProcessOutcome(exitCode = null, timedOut = true, durationMs = durationMs)
+        }
     }
+
+    private enum class End { FINISHED, FAILED, HUNG }
 
     /**
      * Waits for the run, treating a lack of progress as a hang. The fork emits
@@ -58,18 +65,25 @@ class MutantExecutor(
         logFile: File,
         timeoutSeconds: Long,
         stallSeconds: Long,
-    ): Boolean {
-        if (stallSeconds <= 0) return waitFor(timeoutSeconds, TimeUnit.SECONDS)
+        stopOnFailure: Boolean,
+    ): End {
+        if (stallSeconds <= 0 && !stopOnFailure) {
+            return if (waitFor(timeoutSeconds, TimeUnit.SECONDS)) End.FINISHED else End.HUNG
+        }
         val startedAt = System.nanoTime()
         var lastSize = -1L
         var lastProgressAt = startedAt
+        val failures = FailureWatch(logFile)
         while (true) {
-            if (waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS)) return true
+            if (waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS)) return End.FINISHED
             val now = System.nanoTime()
             val size = logFile.length()
             if (size != lastSize) {
                 lastSize = size
                 lastProgressAt = now
+                // A failing test decides the verdict; whatever runs after it
+                // only costs time, or never ends when the mutant broke cleanup.
+                if (stopOnFailure && failures.seenIn(size)) return End.FAILED
             }
             val verdict =
                 StallPolicy.evaluate(
@@ -78,7 +92,10 @@ class MutantExecutor(
                     timeoutSeconds = timeoutSeconds,
                     stallSeconds = stallSeconds,
                 )
-            if (verdict != StallPolicy.Verdict.RUNNING) return false
+            if (verdict != StallPolicy.Verdict.RUNNING) {
+                // The fork may have printed its failure since the last look.
+                return if (stopOnFailure && failures.seenIn(logFile.length())) End.FAILED else End.HUNG
+            }
         }
     }
 
@@ -86,6 +103,32 @@ class MutantExecutor(
         private const val POLL_MILLIS = 250L
         private const val KILL_GRACE_SECONDS = 10L
         private const val NANOS_PER_MILLI = 1_000_000L
+    }
+}
+
+/**
+ * Reads a growing log only from where it last stopped, so watching a fork
+ * costs the bytes it writes rather than the whole log on every poll.
+ */
+internal class FailureWatch(
+    private val logFile: File,
+) {
+    private var offset = 0L
+    private var carry = ""
+
+    fun seenIn(size: Long): Boolean {
+        if (size <= offset) return false
+        val chunk =
+            RandomAccessFile(logFile, "r").use { file ->
+                file.seek(offset)
+                ByteArray((size - offset).toInt()).also(file::readFully)
+            }
+        offset = size
+        val text = carry + String(chunk, Charsets.UTF_8)
+        if (MutationTestRunner.FAILURE_PREFIX in text) return true
+        // The prefix may be split across two reads.
+        carry = text.takeLast(MutationTestRunner.FAILURE_PREFIX.length - 1)
+        return false
     }
 }
 
@@ -134,6 +177,7 @@ object JvmTestCommand {
         includePatterns: List<String> = emptyList(),
         batchFile: File? = null,
         errorFileDir: File? = null,
+        failFast: Boolean = false,
     ): List<String> =
         buildList {
             add(javaExecutable)
@@ -150,6 +194,7 @@ object JvmTestCommand {
             ) {
                 add("${MutationTestRunner.BATCH_ARG_PREFIX}${batchFile.absolutePath}")
             }
+            if (failFast) add(MutationTestRunner.FAIL_FAST_ARG)
             if (testFilter != null) add("$FILTER_ARG_PREFIX$testFilter")
             includePatterns.forEach { pattern ->
                 val prefix =

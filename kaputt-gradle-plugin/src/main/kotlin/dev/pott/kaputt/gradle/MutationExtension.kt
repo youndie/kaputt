@@ -48,6 +48,12 @@ abstract class MutationExtension {
     /** Cap for the baseline run, which executes the module's whole suite once. */
     abstract val baselineTimeoutSeconds: Property<Long>
 
+    /**
+     * End a mutant's run at its first failing test, which already decides the
+     * verdict. Set false to run every covering test, as before.
+     */
+    abstract val failFast: Property<Boolean>
+
     /** Number of mutant processes run concurrently. */
     abstract val parallelism: Property<Int>
 

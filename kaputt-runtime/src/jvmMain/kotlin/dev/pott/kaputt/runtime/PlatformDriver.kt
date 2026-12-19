@@ -14,25 +14,42 @@ import org.junit.platform.launcher.core.LauncherFactory
 internal class PlatformDriver(
     private val loader: ClassLoader,
 ) : TestDriver {
-    override fun runClasses(classNames: List<String>): Int = execute(classNames.map(DiscoverySelectors::selectClass))
+    override fun runClasses(
+        classNames: List<String>,
+        failFast: Boolean,
+    ): Int {
+        val selectors = classNames.map(DiscoverySelectors::selectClass)
+        return execute(if (failFast) selectors.map(::listOf) else listOf(selectors))
+    }
 
-    override fun runMethods(methods: List<String>): Int =
-        execute(
-            methods.map { method ->
-                DiscoverySelectors.selectMethod(method.substringBefore('#'), method.substringAfter('#'))
+    override fun runMethods(
+        methods: List<String>,
+        failFast: Boolean,
+    ): Int {
+        val groups = if (failFast) groupByClass(methods) else listOf(methods)
+        return execute(
+            groups.map { group ->
+                group.map { method ->
+                    DiscoverySelectors.selectMethod(method.substringBefore('#'), method.substringAfter('#'))
+                }
             },
         )
+    }
 
     /** The platform decides what holds tests, so every candidate is offered. */
     override fun testClassNames(candidates: List<String>): List<String> = candidates
 
-    private fun execute(selectors: List<org.junit.platform.engine.DiscoverySelector>): Int {
-        if (selectors.isEmpty()) return MutationTestRunner.EXIT_NO_TESTS
-        val request = LauncherDiscoveryRequestBuilder.request().selectors(selectors).build()
+    /** Runs the groups in order, stopping after the first group with a failure. */
+    private fun execute(groups: List<List<org.junit.platform.engine.DiscoverySelector>>): Int {
+        if (groups.all { it.isEmpty() }) return MutationTestRunner.EXIT_NO_TESTS
         val listener = CountingListener()
         val launcher = LauncherFactory.create()
         Thread.currentThread().contextClassLoader = loader
-        launcher.execute(request, listener)
+        for (selectors in groups) {
+            if (selectors.isEmpty()) continue
+            launcher.execute(LauncherDiscoveryRequestBuilder.request().selectors(selectors).build(), listener)
+            if (listener.failures > 0) break
+        }
         println("Tests run: ${listener.run}, failures: ${listener.failures}")
         return when {
             listener.failures > 0 -> MutationTestRunner.EXIT_FAILURES

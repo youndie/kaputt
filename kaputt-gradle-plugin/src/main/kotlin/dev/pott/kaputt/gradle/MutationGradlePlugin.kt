@@ -35,6 +35,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             targetedTests.convention(false)
             instrumentAndroid.convention(false)
             coverageFiltering.convention(true)
+            failFast.convention(true)
             timeoutFactor.convention(DEFAULT_TIMEOUT_FACTOR)
             stallSeconds.convention(DEFAULT_STALL_SECONDS)
             batchSize.convention(DEFAULT_BATCH_SIZE)
@@ -202,6 +203,12 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                     .gradleProperty(COVERAGE_FILTERING_PROPERTY)
                     .map { it != "false" }
                     .orElse(extension.coverageFiltering),
+            )
+            task.failFast.set(
+                project.providers
+                    .gradleProperty(FAIL_FAST_PROPERTY)
+                    .map { it != "false" }
+                    .orElse(extension.failFast),
             )
             task.parallelism.set(
                 project.providers
@@ -602,6 +609,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         const val UPDATE_BASELINE_PROPERTY = "mutation.updateBaseline"
         const val COVERAGE_FILTERING_PROPERTY = "mutation.coverageFiltering"
         const val PARALLELISM_PROPERTY = "mutation.parallelism"
+        const val FAIL_FAST_PROPERTY = "mutation.failFast"
         const val BATCH_SIZE_PROPERTY = "mutation.batchSize"
         private val COVERAGE_AGENTS = listOf("kover", "jacoco", "intellij-coverage")
         const val BASELINE_FILE_NAME = "mutation-baseline.txt"

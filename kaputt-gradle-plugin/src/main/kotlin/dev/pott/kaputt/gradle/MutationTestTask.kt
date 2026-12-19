@@ -59,6 +59,9 @@ abstract class MutationTestTask : DefaultTask() {
     abstract val batchSize: Property<Int>
 
     @get:Input
+    abstract val failFast: Property<Boolean>
+
+    @get:Input
     @get:Optional
     abstract val parallelism: Property<Int>
 
@@ -583,6 +586,7 @@ abstract class MutationTestTask : DefaultTask() {
                         logName = "${point.id}-${run.name}",
                         timeoutSeconds = run.timeoutSeconds,
                         stallSeconds = stallSeconds.get(),
+                        stopOnFailure = stopsOnFailure(run),
                     )
                 totalDuration += outcome.durationMs
                 statuses += statusOf(run, outcome, "${point.id}-${run.name}")
@@ -596,6 +600,7 @@ abstract class MutationTestTask : DefaultTask() {
                         logName = "${point.id}-${run.name}-targeted",
                         timeoutSeconds = run.timeoutSeconds,
                         stallSeconds = stallSeconds.get(),
+                        stopOnFailure = stopsOnFailure(run),
                     )
                 totalDuration += targeted.durationMs
                 val fast = statusOf(run, targeted, "${point.id}-${run.name}-targeted")
@@ -611,6 +616,7 @@ abstract class MutationTestTask : DefaultTask() {
                         logName = "${point.id}-${run.name}",
                         timeoutSeconds = run.timeoutSeconds,
                         stallSeconds = run.stallSeconds(stallSeconds.get()),
+                        stopOnFailure = stopsOnFailure(run),
                     )
                 totalDuration += outcome.durationMs
                 status = statusOf(run, outcome, "${point.id}-${run.name}")
@@ -624,6 +630,9 @@ abstract class MutationTestTask : DefaultTask() {
             durationMs = totalDuration,
         )
     }
+
+    /** Only a jvm fork prints its failures as they happen. */
+    private fun stopsOnFailure(run: PreparedRun): Boolean = failFast.get() && run.kind == TargetRun.TargetKind.JVM
 
     private fun statusOf(
         run: PreparedRun,
@@ -806,6 +815,9 @@ abstract class MutationTestTask : DefaultTask() {
                         includePatterns = includePatterns,
                         batchFile = batchFile,
                         errorFileDir = crashDir,
+                        // The baseline runs the whole suite to record coverage
+                        // and report every failing test, so it never stops early.
+                        failFast = failFast.get() && (mutationId != null || batchFile != null),
                     )
                 }
 
