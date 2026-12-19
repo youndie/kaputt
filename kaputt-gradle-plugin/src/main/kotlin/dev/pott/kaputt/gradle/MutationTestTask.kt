@@ -745,7 +745,7 @@ abstract class MutationTestTask : DefaultTask() {
                         val tests =
                             line
                                 .substringAfter('\t', "")
-                                .split(',')
+                                .split(MutationTestRunner.TEST_SEPARATOR)
                                 .filter(String::isNotBlank)
                                 .toSet()
                         id to tests

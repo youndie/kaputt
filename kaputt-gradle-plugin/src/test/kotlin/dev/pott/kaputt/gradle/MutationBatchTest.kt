@@ -15,7 +15,7 @@ class MutationBatchTest {
                 ),
             )
 
-        assertEquals("aaa\tA#one,B#two\nbbb\tC#three", content)
+        assertEquals("aaa\tA#one;B#two\nbbb\tC#three", content)
     }
 
     @Test

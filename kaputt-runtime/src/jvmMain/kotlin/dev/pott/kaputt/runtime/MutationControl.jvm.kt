@@ -34,7 +34,7 @@ internal actual fun writeCoverage() {
     file.parentFile?.mkdirs()
     file.writeText(
         reachedByTest.entries.joinToString(separator = "\n") { (id, tests) ->
-            "$id\t${tests.joinToString(separator = ",")}"
+            "$id\t${tests.joinToString(separator = MutationTestRunner.TEST_SEPARATOR.toString())}"
         },
     )
 }
