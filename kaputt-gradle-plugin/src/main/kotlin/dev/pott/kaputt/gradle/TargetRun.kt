@@ -1,12 +1,14 @@
 package dev.pott.kaputt.gradle
 
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
@@ -55,6 +57,13 @@ abstract class TargetRun {
     @get:Nested
     @get:Optional
     abstract val javaLauncher: Property<JavaLauncher>
+
+    /**
+     * The test task's working directory. Tests that open files by relative
+     * path, such as resources under `src/`, find them only from there.
+     */
+    @get:Internal
+    abstract val workingDir: DirectoryProperty
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NONE)

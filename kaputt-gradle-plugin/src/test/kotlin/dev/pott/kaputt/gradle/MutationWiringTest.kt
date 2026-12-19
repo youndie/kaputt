@@ -55,6 +55,49 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN tests that read files by relative path WHEN mutationTest runs THEN they run where the test task does`() {
+        // A subproject, so the build's own directory is not the module's.
+        File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\ninclude(\"app\")\n")
+        File(projectDir, "build.gradle.kts").writeText("")
+        val app = File(projectDir, "app")
+        File(app, "build.gradle.kts").apply { parentFile.mkdirs() }.writeText(
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm") version "$KOTLIN_VERSION"
+                id("dev.pott.kaputt")
+            }
+            repositories { mavenCentral(); mavenLocal() }
+            dependencies { testImplementation(kotlin("test-junit")) }
+            """.trimIndent(),
+        )
+        File(app, "data/limit.txt").apply { parentFile.mkdirs() }.writeText("1")
+        File(app, "src/main/kotlin/Score.kt")
+            .apply { parentFile.mkdirs() }
+            .writeText("fun isWinning(a: Int, b: Int): Boolean = a > b\n")
+        File(app, "src/test/kotlin/ScoreTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import java.io.File
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+
+            class ScoreTest {
+                @Test
+                fun boundary() {
+                    val limit = File("data/limit.txt").readText().trim().toInt()
+                    assertEquals(false, isWinning(limit, limit))
+                    assertEquals(true, isWinning(limit + 1, limit))
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val output = run(":app:mutationTest").output
+
+        assertTrue("exited 1" !in output, "the baseline failed:\n$output")
+        assertContains(output, "KILLED ")
+    }
+
+    @Test
     fun `GIVEN a module without tests WHEN mutationTest runs THEN it says so instead of scoring zero`() {
         writeProject(withTest = false)
 

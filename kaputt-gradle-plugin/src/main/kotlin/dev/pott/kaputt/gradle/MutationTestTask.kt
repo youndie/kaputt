@@ -300,6 +300,7 @@ abstract class MutationTestTask : DefaultTask() {
         logsDir: File,
     ): ProcessOutcome =
         executor.execute(
+            workingDir = run.workingDir,
             command = run.command(mutationId = null),
             environment = run.environment(mutationId = null) + run.coverageEnvironment(logsDir),
             logName = "baseline-${run.name}",
@@ -407,6 +408,7 @@ abstract class MutationTestTask : DefaultTask() {
         val logName = "batch-${run.name}-${entries.first().id}"
         val outcome =
             executor.execute(
+                workingDir = run.workingDir,
                 command = run.command(mutationId = null, batchFile = batchFile),
                 environment = run.environment(null),
                 logName = logName,
@@ -578,6 +580,7 @@ abstract class MutationTestTask : DefaultTask() {
             if (selection != null && run.kind == TargetRun.TargetKind.JVM) {
                 val outcome =
                     executor.execute(
+                        workingDir = run.workingDir,
                         command = run.command(point.id, includePatterns = selection),
                         environment = run.environment(point.id),
                         logName = "${point.id}-${run.name}",
@@ -591,6 +594,7 @@ abstract class MutationTestTask : DefaultTask() {
             if (targetedTests.get() && run.kind == TargetRun.TargetKind.JVM) {
                 val targeted =
                     executor.execute(
+                        workingDir = run.workingDir,
                         command = run.command(point.id, testFilter = point.testFilter()),
                         environment = run.environment(point.id),
                         logName = "${point.id}-${run.name}-targeted",
@@ -606,6 +610,7 @@ abstract class MutationTestTask : DefaultTask() {
             if (status == null) {
                 val outcome =
                     executor.execute(
+                        workingDir = run.workingDir,
                         command = run.command(point.id),
                         environment = run.environment(point.id),
                         logName = "${point.id}-${run.name}",
@@ -701,6 +706,9 @@ abstract class MutationTestTask : DefaultTask() {
         val pointIds: Set<String> = points.mapTo(HashSet()) { it.id }
         var baselineMs: Long = 0
         var timeoutSeconds: Long = 0
+
+        /** Where the module's test task runs its tests; null where it has none. */
+        val workingDir: File? = run.workingDir.orNull?.asFile
 
         /** Mutation id to the tests that executed it; null when not collected. */
         var coveringTests: Map<String, Set<String>>? = null

@@ -427,6 +427,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             },
         )
         run.javaLauncher.set(project.provider { testTask.get().javaLauncher.get() })
+        run.workingDir.set(project.layout.dir(project.provider { testTask.get().workingDir }))
         return run
     }
 
