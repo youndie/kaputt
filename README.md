@@ -147,6 +147,9 @@ than speed.
 # Only mutate files changed since a git ref (plus uncommitted changes)
 ./gradlew :my:module:mutationTest -Pmutation.since=main
 
+# Only the lines changed since a ref, verified by the tests just written
+./gradlew :my:module:mutationTest -Pmutation.since=HEAD -Pmutation.changedLines=true -Pmutation.tests=MyTest
+
 # Accept the current survivors as equivalent mutants (writes mutation-baseline.txt,
 # check it in); later runs report them as IGNORED and keep them out of the score
 ./gradlew :my:module:mutationTest -Pmutation.updateBaseline=true

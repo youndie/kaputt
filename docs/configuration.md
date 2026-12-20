@@ -66,6 +66,24 @@ Empty means every jvm target. Native targets are opt-in because each mutant
 reruns their test binaries, and targets whose tests cannot run on the current
 host are skipped with a warning.
 
+## Checking the change you just made
+
+While writing a test and then the code, the question is whether that test
+catches that code, not whether the whole suite does. Two switches narrow a run
+to it:
+
+```bash
+./gradlew :my:module:mutationTest -Pmutation.since=HEAD \
+    -Pmutation.changedLines=true -Pmutation.tests=CartRoutesTest
+```
+
+`changedLines` keeps only mutants on lines added or changed since the ref,
+uncommitted work included, instead of every mutant in a touched file.
+`tests` replaces the test task's include filter for the baseline and every
+mutant run, so neither pays for the rest of the suite; a bare class name
+matches in any package. A survivor here means the named tests miss that line.
+Another test may still kill it, so leave `tests` out of a PR gate.
+
 ## Failing a build
 
 `failOnSurvived` fails on any survivor, which is realistic only with
@@ -93,6 +111,8 @@ Every run can be steered without editing the build file:
 | Property | Effect |
 | --- | --- |
 | `-Pmutation.since=<ref>` | only mutants in files changed since the ref |
+| `-Pmutation.changedLines=true` | with `since`, only mutants on changed lines |
+| `-Pmutation.tests=A,B` | baseline and mutants run only these jvm test classes |
 | `-Pmutation.target=<glob>` | narrow to matching files |
 | `-Pmutation.targets=a,b` | pick the targets that verify mutants |
 | `-Pmutation.coverageFiltering=false` | run every mutant, including unreached ones |
