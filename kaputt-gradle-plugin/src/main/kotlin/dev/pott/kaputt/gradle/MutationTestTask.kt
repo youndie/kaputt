@@ -413,17 +413,16 @@ abstract class MutationTestTask : DefaultTask() {
                 timeoutSeconds = run.timeoutSeconds * entries.size,
                 stallSeconds = stallSeconds.get(),
             )
-        val log = reportsDir.get().asFile.resolve("logs/$logName.log")
-        val text = log.takeIf(File::isFile)?.readText().orEmpty()
+        val report = MutationBatch.read(reportsDir.get().asFile.resolve("logs/$logName.log"))
         val statuses =
-            MutationBatch.parseVerdicts(text).mapValues { (_, code) ->
+            report.verdicts.mapValues { (_, code) ->
                 MutationScore.classify(run.kind, code, timedOut = false)
             }
         return BatchRun(
             statuses = statuses,
             durationMs = outcome.durationMs,
             outcome = outcome,
-            tail = MutationBatch.tailAfterLastVerdict(text),
+            failedAfterLastVerdict = report.failedAfterLastVerdict,
         )
     }
 
@@ -432,7 +431,7 @@ abstract class MutationTestTask : DefaultTask() {
         val statuses: Map<String, MutantStatus>,
         val durationMs: Long,
         val outcome: ProcessOutcome,
-        val tail: String,
+        val failedAfterLastVerdict: Boolean,
     )
 
     private fun runMutants(
@@ -523,7 +522,7 @@ abstract class MutationTestTask : DefaultTask() {
                             .toList(),
                     )
                 }
-            val (statuses, durationMs, outcome, tail) = runBatch(run, entries, executor)
+            val (statuses, durationMs, outcome, failedAfterLastVerdict) = runBatch(run, entries, executor)
             val reported = remaining.takeWhile { statuses.containsKey(it.id) }
             val perMutant = durationMs / remaining.size.coerceAtLeast(1)
             reported.forEach { point ->
@@ -542,7 +541,7 @@ abstract class MutationTestTask : DefaultTask() {
                             kind = run.kind,
                             exitCode = outcome.exitCode,
                             timedOut = outcome.timedOut,
-                            log = tail,
+                            failed = failedAfterLastVerdict,
                         ),
                     durationMs = perMutant,
                 )
@@ -635,7 +634,7 @@ abstract class MutationTestTask : DefaultTask() {
             kind = run.kind,
             exitCode = outcome.exitCode,
             timedOut = outcome.timedOut,
-            log = log.takeIf(File::isFile)?.readText(),
+            failed = log.isFile && log.useLines { lines -> lines.any { MutationTestRunner.FAILURE_PREFIX in it } },
         )
     }
 

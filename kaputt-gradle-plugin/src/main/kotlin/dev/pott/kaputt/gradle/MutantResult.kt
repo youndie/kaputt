@@ -59,10 +59,16 @@ object MutationScore {
         exitCode: Int?,
         timedOut: Boolean,
         log: String?,
+    ): MutantStatus = classify(kind, exitCode, timedOut, failed = log != null && MutationTestRunner.FAILURE_PREFIX in log)
+
+    fun classify(
+        kind: TargetRun.TargetKind,
+        exitCode: Int?,
+        timedOut: Boolean,
+        failed: Boolean,
     ): MutantStatus {
         val status = classify(kind, exitCode, timedOut)
-        val detected = log != null && MutationTestRunner.FAILURE_PREFIX in log
-        return if (status == MutantStatus.TIMED_OUT && detected) MutantStatus.KILLED else status
+        return if (status == MutantStatus.TIMED_OUT && failed) MutantStatus.KILLED else status
     }
 
     /**
