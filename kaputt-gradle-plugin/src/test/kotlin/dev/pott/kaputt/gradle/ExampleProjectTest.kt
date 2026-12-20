@@ -24,6 +24,19 @@ class ExampleProjectTest {
         assertTrue("Basket.kt:13: replaced '>' with '>='" in result.output, result.output)
     }
 
+    /**
+     * The set's two mutants share their one test with the function's, so all three land in one fork,
+     * and the function's mutant comes first and loads the file's class. Batched, the set's mutants are
+     * switched on after it was built and both survive; each in a fork of its own, both are killed.
+     */
+    @Test
+    fun `a value computed when its class loads is verified in a fork of its own`() {
+        val result = runExample("jvm-once-per-load")
+
+        assertEquals(3, result.mutants, result.output)
+        assertTrue("3 mutants: 3 killed" in result.output, result.output)
+    }
+
     @Test
     fun `junit 5 example reports what the junit 4 one does`() {
         assertSameAsJUnit4("jvm-junit5-app")
