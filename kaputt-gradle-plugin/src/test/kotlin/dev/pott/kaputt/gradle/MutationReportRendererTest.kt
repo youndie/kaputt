@@ -137,4 +137,19 @@ class MutationReportRendererTest {
             NativeTestCommand.environment(mutationId = null, simulator = false),
         )
     }
+
+    @Test
+    fun `GIVEN named test classes WHEN building native command THEN the binary gets a ktest filter`() {
+        val binary = java.io.File("/tmp/test.kexe")
+        val patterns = TestSelection.classPatterns("RetryTest") + TestSelection.classPatterns("a.b.DelayTest")
+
+        assertEquals(
+            listOf("/tmp/test.kexe", "--ktest_filter=RetryTest.*:*.RetryTest.*:a.b.DelayTest.*"),
+            NativeTestCommand.command(binary, simulatorDevice = null, classPatterns = patterns),
+        )
+        assertEquals(
+            "--ktest_filter=RetryTest.*:*.RetryTest.*",
+            NativeTestCommand.command(binary, simulatorDevice = "iPhone 16", classPatterns = patterns.take(2)).last(),
+        )
+    }
 }

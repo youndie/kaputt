@@ -516,6 +516,9 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         // without this a stale binary from an earlier build would run.
         task.dependsOn(binary.linkTaskProvider)
         run.testBinary.from(binary.linkTaskProvider.flatMap { it.outputFile })
+        // `-Pmutation.tests` reaches the binary as `--ktest_filter`; dropped here, a
+        // native run verified every mutant with the whole suite and said nothing.
+        run.includePatterns.set(selectedTests(project))
         val testTask = project.tasks.findByName("${kotlinTarget.name}Test")
         if (testTask is KotlinNativeSimulatorTest) {
             run.kind.set(TargetRun.TargetKind.NATIVE_SIMULATOR)
