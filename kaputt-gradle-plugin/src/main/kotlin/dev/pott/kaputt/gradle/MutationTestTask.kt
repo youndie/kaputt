@@ -84,6 +84,10 @@ abstract class MutationTestTask : DefaultTask() {
     @get:Input
     abstract val targetedTests: Property<Boolean>
 
+    /** With [since], mutate only the lines changed since the ref rather than whole files. */
+    @get:Input
+    abstract val changedLinesOnly: Property<Boolean>
+
     /** Path of the checked-in baseline of accepted (ignored) survivor ids. */
     @get:Internal
     abstract val baselinePath: Property<String>
@@ -172,6 +176,7 @@ abstract class MutationTestTask : DefaultTask() {
 
     private fun filterSince(points: LinkedHashMap<String, MutationPoint>): List<MutationPoint> {
         val ref = since.orNull ?: return points.values.toList()
+        if (changedLinesOnly.get()) return filterChangedLines(points, ref)
         val changed =
             buildSet {
                 addAll(gitLines(rootDir, "git", "diff", "--name-only", ref))
@@ -182,6 +187,36 @@ abstract class MutationTestTask : DefaultTask() {
         val filtered = points.values.filter { relativize(it.filePath) in changed }
         logger.lifecycle(
             "Incremental mode: ${filtered.size} of ${points.size} mutants are in files " +
+                "changed since '$ref'.",
+        )
+        return filtered
+    }
+
+    private fun filterChangedLines(
+        points: LinkedHashMap<String, MutationPoint>,
+        ref: String,
+    ): List<MutationPoint> {
+        val changed =
+            ChangedLines.parse(
+                diff =
+                    gitLines(
+                        rootDir,
+                        "git",
+                        "diff",
+                        "-U0",
+                        "--no-color",
+                        "--no-ext-diff",
+                        "--relative",
+                        ref,
+                    ).joinToString("\n"),
+                untracked = gitLines(rootDir, "git", "ls-files", "--others", "--exclude-standard"),
+            )
+        val filtered =
+            points.values.filter { point ->
+                changed.touches(relativize(point.filePath), point.line, point.endLine)
+            }
+        logger.lifecycle(
+            "Incremental mode: ${filtered.size} of ${points.size} mutants are on lines " +
                 "changed since '$ref'.",
         )
         return filtered

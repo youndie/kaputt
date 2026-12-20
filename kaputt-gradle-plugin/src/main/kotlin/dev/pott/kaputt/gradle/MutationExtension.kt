@@ -9,6 +9,16 @@ abstract class MutationExtension {
     /** Only mutate files changed since this git ref, plus uncommitted changes. */
     abstract val since: Property<String>
 
+    /** With [since], mutate only the lines changed since the ref, not whole files. */
+    abstract val changedLinesOnly: Property<Boolean>
+
+    /**
+     * Test classes that verify mutants on jvm targets, in place of the test
+     * task's own include filter: the baseline and every mutant run only these.
+     * A name without a package matches the class in any package.
+     */
+    abstract val tests: ListProperty<String>
+
     /** Run name-matched test classes first and re-verify survivors fully. Jvm only. */
     abstract val targetedTests: Property<Boolean>
 

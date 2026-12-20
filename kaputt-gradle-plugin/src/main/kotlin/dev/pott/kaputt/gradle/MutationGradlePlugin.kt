@@ -36,6 +36,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             failOnSurvived.convention(false)
             scoreThreshold.convention(0.0)
             targetedTests.convention(false)
+            changedLinesOnly.convention(false)
             instrumentAndroid.convention(false)
             coverageFiltering.convention(true)
             failFast.convention(true)
@@ -226,6 +227,12 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             task.since.set(
                 project.providers.gradleProperty(SINCE_PROPERTY).orElse(extension.since),
             )
+            task.changedLinesOnly.set(
+                project.providers
+                    .gradleProperty(CHANGED_LINES_PROPERTY)
+                    .map { it != "false" }
+                    .orElse(extension.changedLinesOnly),
+            )
             task.targetedTests.set(
                 project.providers
                     .gradleProperty(TARGETED_PROPERTY)
@@ -398,6 +405,14 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         )
     }
 
+    /** `-Pmutation.tests=A,B` or the extension's `tests`, as runner include patterns. */
+    private fun selectedTests(project: Project): Provider<List<String>> =
+        project.providers
+            .gradleProperty(TESTS_PROPERTY)
+            .map { value -> value.split(',').map(String::trim).filter(String::isNotEmpty) }
+            .orElse(project.extensions.getByType(MutationExtension::class.java).tests)
+            .map { names -> names.flatMap(TestSelection::classPatterns) }
+
     private fun jvmTargetRun(
         project: Project,
         targetName: String,
@@ -420,12 +435,15 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 testTask.get().environment.mapValues { (_, value) -> value?.toString().orEmpty() }
             },
         )
+        val selected = selectedTests(project)
         run.includePatterns.set(
             project.provider {
-                testTask
-                    .get()
-                    .filter.includePatterns
-                    .toList()
+                selected.get().ifEmpty {
+                    testTask
+                        .get()
+                        .filter.includePatterns
+                        .toList()
+                }
             },
         )
         run.excludePatterns.set(
@@ -618,6 +636,8 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         const val TARGETS_PROPERTY = "mutation.targets"
         const val SINCE_PROPERTY = "mutation.since"
         const val TARGETED_PROPERTY = "mutation.targetedTests"
+        const val CHANGED_LINES_PROPERTY = "mutation.changedLines"
+        const val TESTS_PROPERTY = "mutation.tests"
         const val UPDATE_BASELINE_PROPERTY = "mutation.updateBaseline"
         const val COVERAGE_FILTERING_PROPERTY = "mutation.coverageFiltering"
         const val PARALLELISM_PROPERTY = "mutation.parallelism"
