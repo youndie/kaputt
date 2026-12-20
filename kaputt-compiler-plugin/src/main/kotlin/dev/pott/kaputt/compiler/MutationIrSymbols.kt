@@ -92,7 +92,7 @@ class MutationIrSymbols(
         }
 
     val rangeReceiverClasses: Set<IrClassSymbol> =
-        setOf(irBuiltIns.intClass, irBuiltIns.longClass)
+        setOf(irBuiltIns.intClass, irBuiltIns.longClass, irBuiltIns.charClass)
 
     /** `until` extensions from kotlin.ranges whose receiver and bound types match. */
     val untilSymbols: Map<IrSimpleFunctionSymbol, IrClassSymbol> =
