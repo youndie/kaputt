@@ -32,11 +32,24 @@ internal actual fun recordReached(id: String) {
 internal actual fun writeCoverage() {
     val file = coverageFile ?: return
     file.parentFile?.mkdirs()
-    file.writeText(
-        reachedByTest.entries.joinToString(separator = "\n") { (id, tests) ->
-            "$id\t${tests.joinToString(separator = MutationTestRunner.TEST_SEPARATOR.toString())}"
-        },
-    )
+    // Streamed, entry by entry. Built as one string, the file is every reaching test's name once per
+    // mutation point: a suite run under a small heap on purpose filled it with tests and then died
+    // with OutOfMemoryError while joining it, after every test had passed.
+    file.bufferedWriter().use { out ->
+        var first = true
+        for ((id, tests) in reachedByTest) {
+            if (!first) out.write("\n")
+            first = false
+            out.write(id)
+            out.write("\t")
+            var firstTest = true
+            for (test in tests) {
+                if (!firstTest) out.write(MutationTestRunner.TEST_SEPARATOR.code)
+                firstTest = false
+                out.write(test)
+            }
+        }
+    }
 }
 
 const val ANY_TEST: String = "*"
