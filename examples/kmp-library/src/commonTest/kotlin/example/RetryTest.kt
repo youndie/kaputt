@@ -1,17 +1,10 @@
 package example
 
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RetryTest {
-
-    @Test
-    fun `backs off further on each attempt`() {
-        assertEquals(100, Retry.delayFor(attempt = 0))
-        assertEquals(300, Retry.delayFor(attempt = 2))
-    }
 
     @Test
     fun `retries a failure early on`() {

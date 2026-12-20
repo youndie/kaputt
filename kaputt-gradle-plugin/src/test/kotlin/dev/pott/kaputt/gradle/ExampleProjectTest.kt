@@ -81,6 +81,16 @@ class ExampleProjectTest {
     }
 
     @Test
+    fun `a native target runs only the tests it was told to`() {
+        val all = runExample("kmp-library", "-Pmutation.targets=$hostNativeTarget")
+        val jvm = runExample("kmp-library", "-Pmutation.tests=DelayTest")
+        val native = runExample("kmp-library", "-Pmutation.targets=$hostNativeTarget", "-Pmutation.tests=DelayTest")
+
+        assertEquals(jvm.summary, native.summary, native.output)
+        assertTrue(native.killed < all.killed, "DelayTest alone cannot reach shouldRetry:\n${native.output}")
+    }
+
+    @Test
     fun `android example runs without mutation configuration`() {
         if (skipWithoutAndroidSdk()) return
 
@@ -120,6 +130,13 @@ class ExampleProjectTest {
     ) {
         val mutants: Int = NUMBERS.find(output, "mutants:")
         val untestedBehaviors: Int = NUMBERS.find(output, "untested behaviors")
+        val summary: String = Regex("""\d+ mutants: [^\n]*""").find(output)?.value.orEmpty()
+        val killed: Int =
+            Regex("""mutants: (\d+) killed""")
+                .find(output)
+                ?.groupValues
+                ?.get(1)
+                ?.toInt() ?: -1
     }
 
     private fun runExample(

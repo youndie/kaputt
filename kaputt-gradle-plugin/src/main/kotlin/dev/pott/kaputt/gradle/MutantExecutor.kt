@@ -239,22 +239,36 @@ object JvmTestCommand {
  * forwards environment variables prefixed with `SIMCTL_CHILD_`.
  */
 object NativeTestCommand {
+    /**
+     * [classPatterns] are [TestSelection]'s class patterns (`Name`, `*.Name`). The
+     * Kotlin/Native runner matches `package.Class.method`, so each takes `.*` for
+     * any method of the class; without one the binary runs every test it has.
+     */
     fun command(
         binary: File,
         simulatorDevice: String?,
-    ): List<String> =
-        if (simulatorDevice == null) {
-            listOf(binary.absolutePath)
+        classPatterns: List<String> = emptyList(),
+    ): List<String> {
+        val filter = filterArgument(classPatterns)
+        return if (simulatorDevice == null) {
+            listOfNotNull(binary.absolutePath, filter)
         } else {
-            listOf(
+            listOfNotNull(
                 "/usr/bin/xcrun",
                 "simctl",
                 "spawn",
                 "--standalone",
                 simulatorDevice,
                 binary.absolutePath,
+                filter,
             )
         }
+    }
+
+    fun filterArgument(classPatterns: List<String>): String? =
+        classPatterns
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(separator = ":", prefix = "--ktest_filter=") { pattern -> "$pattern.*" }
 
     fun environment(
         mutationId: String?,

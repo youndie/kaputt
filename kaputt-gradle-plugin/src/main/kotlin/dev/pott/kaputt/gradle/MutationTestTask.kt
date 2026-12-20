@@ -800,6 +800,7 @@ abstract class MutationTestTask : DefaultTask() {
         val classpathNames: List<String> = run.classpath.files.map { it.name }
 
         private val simulatorDevice: String? = run.simulatorDevice.orNull
+        private val selectedClasses: List<String> = run.includePatterns.getOrElse(emptyList())
         private val adbPath: String? = run.adbPath.orNull
         private val deviceSerial: String? =
             run.deviceSerial.orNull
@@ -879,6 +880,7 @@ abstract class MutationTestTask : DefaultTask() {
                     NativeTestCommand.command(
                         binary = checkNotNull(binary) { "No test binary for target '$name'" },
                         simulatorDevice = simulatorDevice,
+                        classPatterns = selectedClasses,
                     )
                 }
             }
