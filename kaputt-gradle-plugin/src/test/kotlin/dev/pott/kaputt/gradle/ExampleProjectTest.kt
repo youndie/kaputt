@@ -37,6 +37,25 @@ class ExampleProjectTest {
         assertTrue("3 mutants: 3 killed" in result.output, result.output)
     }
 
+    /**
+     * Instrumentation is switched on while configuring, from the task names asked for. A run that
+     * another task depends on is not asked for, so it must say that rather than blame a missing
+     * manifest on the build cache.
+     */
+    @Test
+    fun `a run reached through another task says how to ask for it`() {
+        val output =
+            GradleRunner
+                .create()
+                .withProjectDir(exampleDir("jvm-junit4-app"))
+                .withArguments("mutationReachedAsDependency", "--stacktrace")
+                .buildAndFail()
+                .output
+
+        assertTrue("ran as a dependency of another task" in output, output)
+        assertTrue("-Pmutation.enabled=true" in output, output)
+    }
+
     @Test
     fun `junit 5 example reports what the junit 4 one does`() {
         assertSameAsJUnit4("jvm-junit5-app")
