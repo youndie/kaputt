@@ -1,6 +1,7 @@
 package dev.pott.kaputt.gradle
 
 import dev.pott.kaputt.runtime.MutationTestRunner
+import java.io.File
 
 /**
  * Groups mutants so that one JVM verifies many of them. Starting a fork and
@@ -30,26 +31,41 @@ object MutationBatch {
             "${entry.id}\t${entry.tests.joinToString(separator = MutationTestRunner.TEST_SEPARATOR.toString())}"
         }
 
-    /** Verdicts the fork reported, by mutation id; a missing id never ran. */
-    fun parseVerdicts(output: String): Map<String, Int> =
-        output
-            .lineSequence()
-            .filter { it.startsWith(MutationTestRunner.VERDICT_PREFIX) }
-            .mapNotNull { line ->
+    /**
+     * What a batch's log says: the verdicts the fork reported, by mutation id (a
+     * missing id never ran), and whether a test failed after the last of them —
+     * which is what the mutant the fork died on had to say for itself.
+     */
+    data class Report(
+        val verdicts: Map<String, Int>,
+        val failedAfterLastVerdict: Boolean,
+    )
+
+    /**
+     * Reads [log] a line at a time. A log is as long as the tests make it: a test
+     * that leaves a background loop logging after it failed fills gigabytes in a
+     * batch that runs every covering test, past what one String can hold, and
+     * reading it whole lost the verdicts of every mutant in the run.
+     */
+    fun read(log: File): Report = if (log.isFile) log.useLines(block = ::read) else Report(emptyMap(), failedAfterLastVerdict = false)
+
+    fun read(lines: Sequence<String>): Report {
+        val verdicts = LinkedHashMap<String, Int>()
+        var failed = false
+        for (line in lines) {
+            if (line.startsWith(MutationTestRunner.VERDICT_PREFIX)) {
+                failed = false
                 val rest = line.removePrefix(MutationTestRunner.VERDICT_PREFIX).trim()
                 val id = rest.substringBefore(' ')
                 val code = rest.substringAfter(' ', "").trim().toIntOrNull()
-                if (id.isNotEmpty() && code != null) id to code else null
-            }.toMap()
-
-    /**
-     * Output the fork produced after the last mutant it reported a verdict
-     * for, which is what the mutant it died on had to say for itself.
-     */
-    fun tailAfterLastVerdict(log: String): String {
-        val last = log.lastIndexOf(MutationTestRunner.VERDICT_PREFIX)
-        if (last < 0) return log
-        val lineEnd = log.indexOf('\n', last)
-        return if (lineEnd < 0) "" else log.substring(lineEnd + 1)
+                if (id.isNotEmpty() && code != null) verdicts[id] = code
+            } else if (MutationTestRunner.FAILURE_PREFIX in line) {
+                failed = true
+            }
+        }
+        return Report(verdicts, failed)
     }
+
+    /** Verdicts the fork reported, by mutation id; a missing id never ran. */
+    fun parseVerdicts(output: String): Map<String, Int> = read(output.lineSequence()).verdicts
 }

@@ -1,8 +1,11 @@
 package dev.pott.kaputt.gradle
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 class MutationBatchTest {
     @Test
@@ -60,7 +63,7 @@ class MutationBatchTest {
     }
 
     @Test
-    fun `GIVEN a fork that died mid-batch WHEN reading the tail THEN only the last mutant remains`() {
+    fun `GIVEN a fork that died mid-batch WHEN reading THEN only a failure after the last verdict counts`() {
         val log =
             """
             .FAILED: closesInOrder(): expected:<1> but was:<2>
@@ -68,15 +71,56 @@ class MutationBatchTest {
             .FAILED: closesOnCancellation(): expected:<false> but was:<true>
             """.trimIndent()
 
-        val tail = MutationBatch.tailAfterLastVerdict(log)
+        val report = MutationBatch.read(log.lineSequence())
 
-        assertEquals(".FAILED: closesOnCancellation(): expected:<false> but was:<true>", tail)
+        assertEquals(mapOf("aaaa1111" to 1), report.verdicts)
+        assertTrue(report.failedAfterLastVerdict)
     }
 
     @Test
-    fun `GIVEN a fork that reported nothing WHEN reading the tail THEN the whole log remains`() {
+    fun `GIVEN a fork that died before failing WHEN reading THEN failures before the last verdict do not count`() {
+        val log =
+            """
+            .FAILED: closesInOrder(): expected:<1> but was:<2>
+            MUTANT aaaa1111 1
+            ...
+            """.trimIndent()
+
+        assertFalse(MutationBatch.read(log.lineSequence()).failedAfterLastVerdict)
+    }
+
+    @Test
+    fun `GIVEN a fork that reported nothing WHEN reading THEN a failure anywhere counts`() {
         val log = ".FAILED: closesInOrder(): expected:<1> but was:<2>"
 
-        assertEquals(log, MutationBatch.tailAfterLastVerdict(log))
+        val report = MutationBatch.read(log.lineSequence())
+
+        assertEquals(emptyMap(), report.verdicts)
+        assertTrue(report.failedAfterLastVerdict)
+    }
+
+    @Test
+    fun `GIVEN a log on disk WHEN reading THEN it is read without loading it whole`() {
+        val file = File.createTempFile("batch", ".log")
+        try {
+            file.bufferedWriter().use { out ->
+                repeat(50_000) { out.write("WARN pass failed, the next one tries again\n\tat Loop.run(Loop.kt:1)\n") }
+                out.write("MUTANT bbbb2222 0\n")
+            }
+
+            val report = MutationBatch.read(file)
+
+            assertEquals(mapOf("bbbb2222" to 0), report.verdicts)
+            assertFalse(report.failedAfterLastVerdict)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `GIVEN no log WHEN reading THEN nothing was reported`() {
+        val report = MutationBatch.read(File("does-not-exist.log"))
+
+        assertEquals(MutationBatch.Report(emptyMap(), failedAfterLastVerdict = false), report)
     }
 }
