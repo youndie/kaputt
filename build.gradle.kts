@@ -5,9 +5,27 @@ plugins {
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
 
+// A snapshot build passes its whole version (`-PVERSION=0.1.0.42`); without it the
+// version is the head in gradle.properties.
+providers.gradleProperty("VERSION").orNull?.let { built ->
+    allprojects { version = built }
+}
+
 subprojects {
     plugins.withId("maven-publish") {
         extensions.configure<PublishingExtension>("publishing") {
+            // The snapshot repository the fork's snapshots go to, written with the
+            // credentials publish-wip passes as ORG_GRADLE_PROJECT_REPOSILITE_*.
+            repositories {
+                maven {
+                    name = "wip"
+                    url = uri("https://reposilite.kotlin.website/snapshots")
+                    credentials {
+                        username = providers.gradleProperty("REPOSILITE_USER").orNull
+                        password = providers.gradleProperty("REPOSILITE_SECRET").orNull
+                    }
+                }
+            }
             publications.withType(MavenPublication::class.java).configureEach {
                 pom {
                     name.set("kaputt: ${project.name}")

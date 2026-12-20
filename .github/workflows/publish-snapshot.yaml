@@ -1,0 +1,26 @@
+# Snapshots of the fork's integration branch to the portfolio's snapshot repository:
+# version = the head in gradle.properties + the run number, group io.github.youndie.kaputt.
+# The plugin id stays dev.pott.kaputt, so its marker is written under dev/pott/kaputt.
+name: publish-snapshot
+
+on:
+  push:
+    branches: [ snapshots ]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    uses: youndie/sborka/.github/workflows/publish-wip.yaml@main
+    with:
+      runner: ubuntu-latest
+      konan-cache: true
+      check: spotlessCheck build :kaputt-runtime:linuxX64Test
+      tasks: publishAllPublicationsToWipRepository
+      test-results: true
+      coordinates: |
+        io.github.youndie.kaputt:kaputt-runtime
+        io.github.youndie.kaputt:kaputt-compiler-plugin
+        io.github.youndie.kaputt:kaputt-gradle-plugin
+    secrets:
+      REPOSILITE_USER: ${{ secrets.REPOSILITE_USER }}
+      REPOSILITE_SECRET: ${{ secrets.REPOSILITE_SECRET }}

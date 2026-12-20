@@ -620,16 +620,22 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
     companion object {
         const val TASK_NAME = "mutationTest"
         const val EXTENSION_NAME = "mutation"
-        const val GROUP = "dev.pott.kaputt"
+
+        /**
+         * Group the compiler plugin and the runtime were published under, generated into the jar
+         * with the version, so a build published under another group resolves its own artifacts.
+         */
+        val GROUP: String by lazy { builtResource("dev.pott.kaputt.group") }
 
         /** Version this plugin was built as, generated into the jar at build time. */
-        val VERSION: String by lazy {
+        val VERSION: String by lazy { builtResource("dev.pott.kaputt.version") }
+
+        private fun builtResource(name: String): String =
             MutationGradlePlugin::class.java.classLoader
-                .getResourceAsStream("dev.pott.kaputt.version")
+                .getResourceAsStream(name)
                 ?.bufferedReader()
                 ?.use { reader -> reader.readText().trim() }
-                ?: error("dev.pott.kaputt.version resource missing from the plugin jar")
-        }
+                ?: error("$name resource missing from the plugin jar")
 
         const val ENABLED_PROPERTY = "mutation.enabled"
         const val TARGET_PROPERTY = "mutation.target"

@@ -29,8 +29,8 @@ gradlePlugin {
     }
 }
 
-// Single-sources the version: the plugin resolves its compiler-plugin and
-// runtime artifacts with the version it was built as (see gradle.properties).
+// Single-sources the version and the group: the plugin resolves its compiler-plugin
+// and runtime artifacts with the coordinates it was built as (see gradle.properties).
 val testKitClasspath: Configuration by configurations.creating
 
 dependencies {
@@ -44,14 +44,14 @@ tasks.pluginUnderTestMetadata {
 val generateVersionResource by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/version-resource")
     val versionValue = version.toString()
+    val groupValue = project.group.toString()
     inputs.property("version", versionValue)
+    inputs.property("group", groupValue)
     outputs.dir(outputDir)
     doLast {
-        outputDir
-            .get()
-            .file("dev.pott.kaputt.version")
-            .asFile
-            .writeText(versionValue)
+        val dir = outputDir.get()
+        dir.file("dev.pott.kaputt.version").asFile.writeText(versionValue)
+        dir.file("dev.pott.kaputt.group").asFile.writeText(groupValue)
     }
 }
 
