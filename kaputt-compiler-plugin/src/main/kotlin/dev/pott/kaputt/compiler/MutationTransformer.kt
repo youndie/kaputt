@@ -601,6 +601,7 @@ class MutationTransformer(
 
             planMathMutation(call, copyParent)?.let(::add)
             planRangeMutation(call, copyParent)?.let(::add)
+            planCharRangeStart(call, copyParent)?.let(::add)
         }
 
     private fun planRangeMutation(
@@ -642,6 +643,44 @@ class MutationTransformer(
         val copy = call.deepCopyWithSymbols(copyParent)
         return plan(MutationOperator.RANGE_BOUNDARY, description, call) { builder ->
             remapCall(builder, copy, replacement)
+        }
+    }
+
+    /**
+     * Moves the constant start of a `Char` range one character in: `'a'..'f'` becomes `'b'..'f'`.
+     *
+     * The other end is [planRangeMutation]'s `..` to `until`, and the pair is what a boundary test
+     * on `c >= 'a' && c <= 'f'` would get. An `Int` range needs neither, because its constants
+     * already get [MutationOperator.NUMBER_LITERAL]; a `Char` constant does not, since away from a
+     * range it is mostly a delimiter, and a shifted delimiter is noise rather than a finding.
+     */
+    private fun planCharRangeStart(
+        call: IrCall,
+        copyParent: IrDeclarationParent,
+    ): MutantPlan? {
+        val name =
+            call.symbol.owner.name
+                .asString()
+        val isCharRange =
+            when {
+                call.symbol in symbols.untilSymbols -> symbols.untilSymbols.getValue(call.symbol) == irBuiltIns.charClass
+                name == "rangeTo" -> (call.symbol.owner.parent as? IrClass)?.symbol == irBuiltIns.charClass
+                else -> false
+            }
+        if (!isCharRange) return null
+        val start = call.arguments.firstOrNull() as? IrConst ?: return null
+        if (start.kind != IrConstKind.Char) return null
+        val value = start.value as Char
+        if (value == Char.MAX_VALUE) return null
+        val moved = value + 1
+        return plan(
+            MutationOperator.RANGE_BOUNDARY,
+            "replaced range start '$value' with '$moved'",
+            call,
+        ) { _ ->
+            call.deepCopyWithSymbols(copyParent).also { copy ->
+                copy.arguments[0] = IrConstImpl.char(start.startOffset, start.endOffset, start.type, moved)
+            }
         }
     }
 

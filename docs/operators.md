@@ -5,7 +5,7 @@
 | `conditional-boundary` | `< ↔ <=`, `> ↔ >=` |
 | `negate-conditional` | `==`, `<`, `<=`, `>`, `>=` negated |
 | `logical-operator` | `&&` to `\|\|` and back |
-| `range-boundary` | `until` to `..` and back, on `Int` and `Long` |
+| `range-boundary` | `until` to `..` and back, on `Int`, `Long` and `Char`; the constant start of a `Char` range one character in (`'a'..'f'` → `'b'..'f'`) |
 | `math` | `+ ↔ -`, `* ↔ /`, `%` to `*` |
 | `remove-not` | `!x` to `x`, including `x.not()` |
 | `safe-call` | `a?.b` behaves like `a!!.b` |

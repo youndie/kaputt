@@ -368,6 +368,41 @@ class MutationCompilerPluginTest {
     }
 
     @Test
+    fun `GIVEN inclusive char range WHEN its end mutant is active THEN the last letter falls out`() {
+        val mutation = rangeMutation("isHexLetter", "replaced '..' with 'until'")
+
+        assertEquals(true, runFixture("isHexLetter", mutationId = null, 'f'))
+        assertEquals(false, runFixture("isHexLetter", mutationId = mutation.id, 'f'))
+        assertEquals(true, runFixture("isHexLetter", mutationId = mutation.id, 'e'))
+    }
+
+    @Test
+    fun `GIVEN char range WHEN its start mutant is active THEN the first letter falls out`() {
+        val mutation = rangeMutation("isHexLetter", "replaced range start 'a' with 'b'")
+
+        assertEquals(true, runFixture("isHexLetter", mutationId = null, 'a'))
+        assertEquals(false, runFixture("isHexLetter", mutationId = mutation.id, 'a'))
+        assertEquals(true, runFixture("isHexLetter", mutationId = mutation.id, 'b'))
+        assertEquals(true, runFixture("isHexLetter", mutationId = mutation.id, 'f'))
+    }
+
+    @Test
+    fun `GIVEN exclusive char range WHEN its mutants are active THEN each end moves`() {
+        val end = rangeMutation("isLowerHalf", "replaced 'until' with '..'")
+        val start = rangeMutation("isLowerHalf", "replaced range start 'a' with 'b'")
+
+        assertEquals(false, runFixture("isLowerHalf", mutationId = null, 'n'))
+        assertEquals(true, runFixture("isLowerHalf", mutationId = end.id, 'n'))
+        assertEquals(false, runFixture("isLowerHalf", mutationId = start.id, 'a'))
+        assertEquals(
+            2,
+            fixture.mutations.count {
+                it.function == "isLowerHalf" && it.operator == MutationOperator.RANGE_BOUNDARY.key
+            },
+        )
+    }
+
+    @Test
     fun `GIVEN string concatenation and data class WHEN compiling THEN they are not mutated`() {
         val generatedMembers =
             setOf("equals", "hashCode", "toString", "copy", "component1", "component2")
@@ -424,6 +459,16 @@ class MutationCompilerPluginTest {
         assertTrue(onlyMath.mutations.isNotEmpty())
         assertTrue(onlyMath.mutations.all { it.operator == MutationOperator.MATH.key })
     }
+
+    private fun rangeMutation(
+        function: String,
+        description: String,
+    ): MutationPoint =
+        fixture.mutations.single {
+            it.function == function &&
+                it.operator == MutationOperator.RANGE_BOUNDARY.key &&
+                it.description == description
+        }
 
     private fun mutation(
         function: String,
@@ -510,6 +555,10 @@ class MutationCompilerPluginTest {
                 }
                 return count
             }
+
+            fun isHexLetter(c: Char): Boolean = c in 'a'..'f'
+
+            fun isLowerHalf(c: Char): Boolean = c in 'a' until 'n'
 
             fun lengthOrNull(s: String?): Int? = s?.length
 
