@@ -522,7 +522,8 @@ abstract class MutationTestTask : DefaultTask() {
     /**
      * Splits the mutants into fork-sized groups. Only mutants a single jvm run
      * can verify from coverage are batched; anything needing the whole suite,
-     * a native target or a name-matched fallback stays on its own.
+     * a native target, a name-matched fallback or a point that runs once per
+     * loaded class ([OncePerLoad]) stays on its own.
      */
     private fun batchGroups(
         points: List<MutationPoint>,
@@ -534,7 +535,8 @@ abstract class MutationTestTask : DefaultTask() {
         if (size <= 1 || covering == null) return points.map(::listOf)
         val (batchable, single) =
             points.partition { point ->
-                covering[point.id]?.let { ANY_TEST !in it && it.isNotEmpty() } == true
+                !point.runsOncePerLoad &&
+                    covering[point.id]?.let { ANY_TEST !in it && it.isNotEmpty() } == true
             }
         return batchable
             .sortedBy { point -> MutationBatch.groupKey(covering[point.id].orEmpty()) }
@@ -783,7 +785,7 @@ abstract class MutationTestTask : DefaultTask() {
                                 .filter(String::isNotBlank)
                                 .toSet()
                         id to tests
-                    }
+                    }.let { covering -> OncePerLoad.widen(covering, points) }
         }
 
         private fun coverageFile(logsDir: File): File = logsDir.resolve("coverage-$name.txt")

@@ -18,6 +18,7 @@ class MutationPointCodecTest {
                     column = 17,
                     endLine = 42,
                     endColumn = 22,
+                    runsOncePerLoad = true,
                 ),
                 MutationPoint(
                     id = "0011aabbccdd",

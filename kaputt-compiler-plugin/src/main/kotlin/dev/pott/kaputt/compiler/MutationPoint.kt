@@ -13,6 +13,14 @@ data class MutationPoint(
     val column: Int = 0,
     val endLine: Int = 0,
     val endColumn: Int = 0,
+    /**
+     * The point runs once per loaded class — in a top-level property's initializer, or an `object`'s
+     * (a companion's included) property or `init` block — not each time its code is called. A process
+     * that switches mutants after the class loaded never runs it again, so such a mutant needs a
+     * process of its own; and the tests that executed it are only the one that happened to load the
+     * class first.
+     */
+    val runsOncePerLoad: Boolean = false,
 )
 
 /**
@@ -53,6 +61,7 @@ object MutationPointCodec {
                     point.column.toString(),
                     point.endLine.toString(),
                     point.endColumn.toString(),
+                    point.runsOncePerLoad.toString(),
                 )
             },
         )
@@ -69,10 +78,11 @@ object MutationPointCodec {
                 column = fields[6].toInt(),
                 endLine = fields[7].toInt(),
                 endColumn = fields[8].toInt(),
+                runsOncePerLoad = fields[9].toBooleanStrict(),
             )
         }
 
-    private const val FIELD_COUNT = 9
+    private const val FIELD_COUNT = 10
 }
 
 /** Wire format for functions whose mutations were capped by the size guard. */
