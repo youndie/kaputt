@@ -770,6 +770,7 @@ class MutationTransformer(
                 column = file.fileEntry.getColumnNumber(plan.startOffset) + 1,
                 endLine = file.fileEntry.getLineNumber(plan.endOffset) + 1,
                 endColumn = file.fileEntry.getColumnNumber(plan.endOffset) + 1,
+                runsOncePerLoad = scope.runsOncePerLoad(),
             )
         sink(point)
         return point
@@ -789,6 +790,18 @@ class MutationTransformer(
             }
         }.take(ID_LENGTH)
     }
+
+    /**
+     * Whether code in [this] scope runs when its class is initialised rather than when it is called:
+     * the initializer of a top-level property or of an `object`'s, and an `object`'s `init` block. A
+     * class's own properties and `init` run in its constructor, once per instance, and need nothing.
+     */
+    private fun IrSymbolOwner.runsOncePerLoad(): Boolean =
+        when (this) {
+            is IrField -> isStatic || parent is IrFile || (parent as? IrClass)?.kind == ClassKind.OBJECT
+            is IrAnonymousInitializer -> isStatic || (parent as? IrClass)?.kind == ClassKind.OBJECT
+            else -> false
+        }
 
     private fun scopeName(scope: IrSymbolOwner?): String =
         when (scope) {
