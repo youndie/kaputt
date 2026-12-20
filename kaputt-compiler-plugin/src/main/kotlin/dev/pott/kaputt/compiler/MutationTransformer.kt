@@ -267,7 +267,9 @@ class MutationTransformer(
                     return emptyList()
                 }
             }
-        return neighbors.mapNotNull { mutated ->
+        // `x + 1 == x` for a Double far from zero and for an infinity: such a "mutant" is the
+        // original program and could only survive. Boxed equality, so NaN matches NaN too.
+        return neighbors.filter { it != expression.value }.mapNotNull { mutated ->
             plan(
                 operator = MutationOperator.NUMBER_LITERAL,
                 description = "replaced '${expression.value}' with '$mutated'",

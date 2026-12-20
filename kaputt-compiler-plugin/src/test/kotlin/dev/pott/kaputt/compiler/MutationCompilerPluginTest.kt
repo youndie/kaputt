@@ -368,6 +368,20 @@ class MutationCompilerPluginTest {
     }
 
     @Test
+    fun `GIVEN a literal that one more does not change WHEN compiling THEN it gets no mutant`() {
+        val literals = { function: String ->
+            fixture.mutations.filter { it.function == function && it.operator == MutationOperator.NUMBER_LITERAL.key }
+        }
+
+        assertEquals(emptyList(), literals("floorOf").map { it.description })
+        assertEquals(emptyList(), literals("ceilingOf").map { it.description })
+        assertEquals(
+            setOf("replaced '0.5' with '1.5'", "replaced '0.5' with '-0.5'"),
+            literals("half").map { it.description }.toSet(),
+        )
+    }
+
+    @Test
     fun `GIVEN inclusive char range WHEN its end mutant is active THEN the last letter falls out`() {
         val mutation = rangeMutation("isHexLetter", "replaced '..' with 'until'")
 
@@ -547,6 +561,12 @@ class MutationCompilerPluginTest {
             fun greeting(): String = "hello"
 
             fun names(): List<String> = listOf("a", "b")
+
+            fun floorOf(xs: List<Double>): Double = xs.minOrNull() ?: Double.NEGATIVE_INFINITY
+
+            fun ceilingOf(xs: List<Double>): Double = xs.maxOrNull() ?: Double.MAX_VALUE
+
+            fun half(x: Double): Double = x * 0.5
 
             fun countUp(limit: Int): Int {
                 var count = 0
