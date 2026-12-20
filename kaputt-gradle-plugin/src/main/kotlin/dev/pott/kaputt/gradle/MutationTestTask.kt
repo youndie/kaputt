@@ -39,6 +39,14 @@ abstract class MutationTestTask : DefaultTask() {
     @get:Nested
     abstract val targetRuns: ListProperty<TargetRun>
 
+    /**
+     * Whether the compilations were instrumented in this build. That is decided while configuring,
+     * from the task names on the command line, so a run reached only as another task's dependency
+     * finds plain classes and no manifest.
+     */
+    @get:Input
+    abstract val instrumentationRequested: Property<Boolean>
+
     @get:Input
     @get:Optional
     abstract val timeoutSeconds: Property<Long>
@@ -112,6 +120,14 @@ abstract class MutationTestTask : DefaultTask() {
 
     @TaskAction
     fun run() {
+        if (!instrumentationRequested.get()) {
+            throw GradleException(
+                "${moduleName.trimEnd(':')}:${MutationGradlePlugin.TASK_NAME} ran as a dependency of another task, so " +
+                    "no compilation of this build was instrumented and there is nothing to verify. " +
+                    "Name the task on the command line (`gradle ${MutationGradlePlugin.TASK_NAME}`) or " +
+                    "pass -P${MutationGradlePlugin.ENABLED_PROPERTY}=true.",
+            )
+        }
         val reports = reportsDir.get().asFile.apply { mkdirs() }
         val logsDir = reports.resolve("logs").apply { deleteRecursively() }
         val executor = MutantExecutor(logsDir)

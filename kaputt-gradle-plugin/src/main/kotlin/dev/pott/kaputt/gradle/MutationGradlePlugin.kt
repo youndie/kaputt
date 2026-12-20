@@ -192,6 +192,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             task.description =
                 "Runs the Kotlin test suites once per generated mutant and reports undetected mutations."
             task.mutationDir.set(project.layout.buildDirectory.dir(MUTATION_DIR))
+            task.instrumentationRequested.set(project.isMutationRequested())
             task.timeoutSeconds.set(extension.timeoutSeconds)
             task.timeoutFactor.set(extension.timeoutFactor)
             task.stallSeconds.set(extension.stallSeconds)
