@@ -17,10 +17,12 @@ jobs:
       check: spotlessCheck build :kaputt-runtime:linuxX64Test
       tasks: publishAllPublicationsToWipRepository
       test-results: true
-      coordinates: |
-        io.github.youndie.kaputt:kaputt-runtime
-        io.github.youndie.kaputt:kaputt-compiler-plugin
-        io.github.youndie.kaputt:kaputt-gradle-plugin
+      # No `coordinates`, so no proba job. Its compile-side checks do not fit these three: the
+      # compiler plugin's API is the compiler's own types, the Gradle plugin is loaded by Gradle, and
+      # the runtime's JUnit listener is compileOnly on purpose (it runs inside a test JVM that already
+      # has JUnit; making it api would push JUnit 4 onto every consumer). proba has no way to accept
+      # a finding, so the job would stay red on every run. The consumer check is a real build: the
+      # haul trial resolves the published plugin and runs mutation tests with it.
     secrets:
       REPOSILITE_USER: ${{ secrets.REPOSILITE_USER }}
       REPOSILITE_SECRET: ${{ secrets.REPOSILITE_SECRET }}

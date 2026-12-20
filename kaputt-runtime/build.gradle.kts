@@ -14,6 +14,13 @@ kotlin {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
         }
     }
+    // Say the same in the published metadata: without the attribute a consumer on an older JVM
+    // resolves the jar and fails at class loading instead of at resolution.
+    configurations
+        .matching { it.name == "jvmApiElements" || it.name == "jvmRuntimeElements" }
+        .configureEach {
+            attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 11)
+        }
     iosArm64()
     iosSimulatorArm64()
     macosArm64()
