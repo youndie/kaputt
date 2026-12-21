@@ -113,6 +113,7 @@ Every run can be steered without editing the build file:
 | `-Pmutation.since=<ref>` | only mutants in files changed since the ref |
 | `-Pmutation.changedLines=true` | with `since`, only mutants on changed lines |
 | `-Pmutation.tests=A,B` | baseline and mutants run only these jvm test classes |
+| `-Pmutation.excludeTests=A.b,C` | leave these jvm tests out (a class, or `Class.method`); also `mutation { excludeTests }` |
 | `-Pmutation.target=<glob>` | narrow to matching files |
 | `-Pmutation.targets=a,b` | pick the targets that verify mutants |
 | `-Pmutation.coverageFiltering=false` | run every mutant, including unreached ones |
