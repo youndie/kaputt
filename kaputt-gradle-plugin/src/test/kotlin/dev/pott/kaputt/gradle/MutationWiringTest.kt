@@ -46,6 +46,21 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN a jvm module WHEN mutationTest runs for the jvm target only THEN its mutants run`() {
+        // A kotlin("jvm") target has an empty name; the run calls it `jvm`, and so must the
+        // selection that decides what to instrument (#15).
+        writeProject(withTest = true)
+
+        val output = run("mutationTest", "-Pmutation.targets=jvm").output
+
+        assertContains(output, "mutants:")
+        assertTrue(
+            File(projectDir, "build/mutation/jvm/mutations.tsv").readLines().isNotEmpty(),
+            "manifest is empty",
+        )
+    }
+
+    @Test
     fun `GIVEN an exclude is configured WHEN mutationTest runs THEN the compile still succeeds`() {
         writeProject(withTest = true, extraConfig = "mutation { excludes.add(\"*Generated*\") }")
 

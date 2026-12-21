@@ -272,7 +272,8 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 this,
                 extensions.findByType(MutationExtension::class.java),
             )
-        return requested?.contains(target.name)
+        // By the name the run uses: a kotlin("jvm") target's own name is empty (#15).
+        return requested?.contains(target.mutationDirName())
             ?: (target.platformType == KotlinPlatformType.jvm)
     }
 
