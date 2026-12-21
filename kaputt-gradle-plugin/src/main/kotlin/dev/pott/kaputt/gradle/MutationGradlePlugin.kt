@@ -3,6 +3,7 @@ package dev.pott.kaputt.gradle
 import dev.pott.kaputt.compiler.MutationPluginNames
 import dev.pott.kaputt.runtime.MutationTestRunner
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.junit.JUnitOptions
@@ -150,6 +151,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 task.targetRuns.add(
                     jvmTargetRun(
                         project,
+                        task,
                         targetName = "jvm-$variant",
                         testTaskName = project.androidTestTask(variant),
                     ),
@@ -166,6 +168,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 task.targetRuns.add(
                     jvmTargetRun(
                         project,
+                        task,
                         targetName = kotlin.target.mutationDirName(),
                         testTaskName = "test",
                     ),
@@ -253,7 +256,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             )
             configureRuns(task, extension)
             extension.additionalJvmTestTasks.get().forEach { (targetName, testTaskName) ->
-                task.targetRuns.add(jvmTargetRun(project, targetName, testTaskName))
+                task.targetRuns.add(jvmTargetRun(project, task, targetName, testTaskName))
             }
         }
     }
@@ -338,7 +341,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
     ): TargetRun =
         when {
             kotlinTarget.platformType == KotlinPlatformType.jvm -> {
-                jvmTargetRun(project, kotlinTarget.mutationDirName(), "${kotlinTarget.name}Test")
+                jvmTargetRun(project, task, kotlinTarget.mutationDirName(), "${kotlinTarget.name}Test")
             }
 
             kotlinTarget is KotlinNativeTarget -> {
@@ -416,6 +419,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     private fun jvmTargetRun(
         project: Project,
+        mutationTask: Task,
         targetName: String,
         testTaskName: String,
     ): TargetRun {
@@ -428,6 +432,9 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         val testTask = project.tasks.named(testTaskName, Test::class.java)
         run.classpath.from(project.provider { testTask.get().classpath })
         run.testClassesDirs.from(project.provider { testTask.get().testClassesDirs })
+        // What the test task depends on explicitly - a fixture it generates, a publication its tests
+        // resolve - is not behind its classpath, and the baseline fails without it (#11).
+        mutationTask.dependsOn(project.provider { testTask.get().dependsOn.toList() })
         // allJvmArgs, because Gradle renders immutable system properties such
         // as the locale only here. The systemProperties map alone drops them.
         run.jvmArgs.set(project.provider { jvmArgumentsOf(testTask.get()) })
