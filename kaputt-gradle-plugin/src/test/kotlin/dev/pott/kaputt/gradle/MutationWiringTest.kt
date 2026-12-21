@@ -76,6 +76,49 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN a test task that depends on a task WHEN mutationTest runs THEN that task runs first`() {
+        // The test task's explicit dependsOn - a fixture, a publication the tests resolve - is not
+        // reachable through its classpath, so mutationTest has to follow it itself (#11).
+        writeProject(
+            withTest = false,
+            extraConfig =
+                """
+                val fixture = layout.buildDirectory.file("fixture/limit.txt")
+                tasks.register("writeFixture") {
+                    outputs.file(fixture)
+                    doLast { fixture.get().asFile.apply { parentFile.mkdirs() }.writeText("1") }
+                }
+                tasks.test {
+                    dependsOn("writeFixture")
+                    systemProperty("fixture", fixture.get().asFile.path)
+                }
+                """.trimIndent(),
+        )
+        File(projectDir, "src/test/kotlin/ScoreTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import java.io.File
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+
+            class ScoreTest {
+                @Test
+                fun boundary() {
+                    val limit = File(System.getProperty("fixture")).readText().trim().toInt()
+                    assertEquals(false, isWinning(limit, limit))
+                    assertEquals(true, isWinning(limit + 1, limit))
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val output = run("mutationTest").output
+
+        assertContains(output, "Task :writeFixture")
+        assertTrue("exited 1" !in output, "the baseline failed:\n$output")
+        assertContains(output, "KILLED ")
+    }
+
+    @Test
     fun `GIVEN tests that read files by relative path WHEN mutationTest runs THEN they run where the test task does`() {
         // A subproject, so the build's own directory is not the module's.
         File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\ninclude(\"app\")\n")
