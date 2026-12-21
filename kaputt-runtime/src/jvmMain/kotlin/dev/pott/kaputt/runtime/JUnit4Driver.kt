@@ -20,8 +20,19 @@ internal class JUnit4Driver(
         if (classes.isEmpty()) return MutationTestRunner.EXIT_NO_TESTS
         reportOpaqueRunners(classes)
         val groups = if (failFast) classes.map(::listOf) else listOf(classes)
-        return runGroups(groups.map { group -> Request.classes(*group.toTypedArray()) })
+        return runGroups(
+            groups.map { group ->
+                Request.classes(*group.toTypedArray()).let { request ->
+                    if (group.any(::hasExcludedTest)) request.filterWith(EXCLUDED_TESTS) else request
+                }
+            },
+        )
     }
+
+    private fun hasExcludedTest(type: Class<*>): Boolean =
+        generateSequence(type) { it.superclass }
+            .flatMap { it.declaredMethods.asSequence() }
+            .any { MutationTestRunner.isExcludedTest(type.name, it.name) }
 
     override fun runMethods(
         methods: List<String>,
@@ -32,7 +43,8 @@ internal class JUnit4Driver(
         if (classes.isEmpty()) return MutationTestRunner.EXIT_NO_TESTS
         val filter =
             object : Filter() {
-                override fun shouldRun(description: Description): Boolean = coverageSelects(description, wanted)
+                override fun shouldRun(description: Description): Boolean =
+                    coverageSelects(description, wanted) && EXCLUDED_TESTS.shouldRun(description)
 
                 override fun describe(): String = "mutation coverage selection"
             }
@@ -127,6 +139,15 @@ internal class JUnit4Driver(
 
         private val OPAQUE_RUNNERS = listOf("Robolectric", "AndroidJUnit4")
         private const val MAX_PRINTED_FAILURES = 10
+
+        // Leaves out the methods an exclude pattern names (#12); classes stay, so a request never ends up empty.
+        val EXCLUDED_TESTS: Filter =
+            object : Filter() {
+                override fun shouldRun(description: Description): Boolean =
+                    !description.isTest || !MutationTestRunner.isExcludedTest(description.className, description.methodName)
+
+                override fun describe(): String = "mutation test excludes"
+            }
 
         /** Visible for tests: whether coverage attributed this description. */
         fun coverageSelects(

@@ -55,6 +55,7 @@ object MutationTestRunner {
         val exit =
             try {
                 val failFast = FAIL_FAST_ARG in args
+                excludedTests = args.valuesOf(EXCLUDE_ARG_PREFIX).map(::patternRegex)
                 framework = args.valuesOf(FRAMEWORK_ARG_PREFIX).firstOrNull()
                 val batch = args.firstOrNull { it.startsWith(BATCH_ARG_PREFIX) }
                 if (batch != null) {
@@ -110,6 +111,23 @@ object MutationTestRunner {
         return included.filterNot { name ->
             excludes.any { pattern -> patternRegex(pattern).matches(name) }
         }
+    }
+
+    /** The exclude patterns, matched against `Class.method` as well as against the class (#12). */
+    private var excludedTests: List<Regex> = emptyList()
+
+    /**
+     * Whether an exclude pattern names this test method, as Gradle's `excludeTestsMatching("Class.method")`
+     * does. A class-level match already kept the class out in [selectByPatterns]; this is for a pattern that
+     * leaves the class in and one of its methods out.
+     */
+    fun isExcludedTest(
+        className: String,
+        methodName: String?,
+    ): Boolean = methodName != null && excludedTests.any { it.matches("$className.$methodName") }
+
+    internal fun excludeTests(patterns: List<String>) {
+        excludedTests = patterns.map(::patternRegex)
     }
 
     private fun patternRegex(pattern: String): Regex = Regex(pattern.split('*').joinToString(".*") { Regex.escape(it) })

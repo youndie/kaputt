@@ -1,6 +1,9 @@
 package dev.pott.kaputt.runtime
 
+import org.junit.platform.engine.FilterResult
 import org.junit.platform.engine.discovery.DiscoverySelectors
+import org.junit.platform.engine.support.descriptor.MethodSource
+import org.junit.platform.launcher.PostDiscoveryFilter
 import org.junit.platform.launcher.TestExecutionListener
 import org.junit.platform.launcher.TestIdentifier
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder
@@ -47,7 +50,14 @@ internal class PlatformDriver(
         Thread.currentThread().contextClassLoader = loader
         for (selectors in groups) {
             if (selectors.isEmpty()) continue
-            launcher.execute(LauncherDiscoveryRequestBuilder.request().selectors(selectors).build(), listener)
+            launcher.execute(
+                LauncherDiscoveryRequestBuilder
+                    .request()
+                    .selectors(selectors)
+                    .filters(EXCLUDED_TESTS)
+                    .build(),
+                listener,
+            )
             if (listener.failures > 0) break
         }
         println("Tests run: ${listener.run}, failures: ${listener.failures}")
@@ -98,5 +108,18 @@ internal class PlatformDriver(
                 legacyReportingName
             }
         }
+    }
+
+    private companion object {
+        /** Leaves out the methods an exclude pattern names (#12). */
+        val EXCLUDED_TESTS =
+            PostDiscoveryFilter { descriptor ->
+                val source = descriptor.source.orElse(null)
+                if (source is MethodSource && MutationTestRunner.isExcludedTest(source.className, source.methodName)) {
+                    FilterResult.excluded("excluded from the mutation run")
+                } else {
+                    FilterResult.included("not excluded")
+                }
+            }
     }
 }

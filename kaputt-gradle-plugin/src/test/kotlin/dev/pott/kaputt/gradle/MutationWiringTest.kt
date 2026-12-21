@@ -119,6 +119,64 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN one excluded test method WHEN mutationTest runs on JUnit 4 THEN it alone is left out`() {
+        writeProjectWithAnUnrunnableTest(extraConfig = "mutation { excludeTests.add(\"ScoreTest.needsAnotherProcess\") }")
+
+        val output = run("mutationTest").output
+
+        assertTrue("exited 1" !in output, "the excluded test ran:\n$output")
+        assertContains(output, "KILLED ")
+    }
+
+    @Test
+    fun `GIVEN one excluded test method WHEN mutationTest runs on JUnit Platform THEN it alone is left out`() {
+        writeProjectWithAnUnrunnableTest(
+            testDependencies =
+                """
+                testImplementation(kotlin("test-junit5"))
+                testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+                """.trimIndent(),
+            extraConfig = "tasks.test { useJUnitPlatform() }",
+        )
+
+        val output = run("mutationTest", "-Pmutation.excludeTests=ScoreTest.needsAnotherProcess").output
+
+        assertTrue("exited 1" !in output, "the excluded test ran:\n$output")
+        assertContains(output, "KILLED ")
+    }
+
+    /** A suite whose one test cannot pass under mutationTest, beside one that kills the mutants (#12). */
+    private fun writeProjectWithAnUnrunnableTest(
+        extraConfig: String = "",
+        testDependencies: String = "testImplementation(kotlin(\"test-junit\"))",
+    ) {
+        writeProject(withTest = false, extraConfig = extraConfig, testDependencies = testDependencies)
+        File(projectDir, "src/test/kotlin/ScoreTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+            import kotlin.test.fail
+
+            class ScoreTest {
+                @Test
+                fun boundary() {
+                    assertEquals(false, isWinning(1, 1))
+                    assertEquals(true, isWinning(2, 1))
+                }
+
+                @Test
+                fun needsAnotherProcess() {
+                    // Under mutationTest kaputt's runner is on the stack; under the test task it is not.
+                    if (Thread.currentThread().stackTrace.any { it.className.startsWith("dev.pott.kaputt") }) {
+                        fail("runs only under the test task")
+                    }
+                }
+            }
+            """.trimIndent(),
+        )
+    }
+
+    @Test
     fun `GIVEN tests that read files by relative path WHEN mutationTest runs THEN they run where the test task does`() {
         // A subproject, so the build's own directory is not the module's.
         File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\ninclude(\"app\")\n")

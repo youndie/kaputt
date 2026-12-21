@@ -19,6 +19,14 @@ abstract class MutationExtension {
      */
     abstract val tests: ListProperty<String>
 
+    /**
+     * Tests left out of the mutation run on jvm targets, on top of the test task's own excludes: a class,
+     * or one method as `Class.method`, wildcards allowed. A name without a package matches in any package.
+     * For a test no mutant can fail, such as one that loads the module from its own publication in another
+     * process (#12).
+     */
+    abstract val excludeTests: ListProperty<String>
+
     /** Run name-matched test classes first and re-verify survivors fully. Jvm only. */
     abstract val targetedTests: Property<Boolean>
 

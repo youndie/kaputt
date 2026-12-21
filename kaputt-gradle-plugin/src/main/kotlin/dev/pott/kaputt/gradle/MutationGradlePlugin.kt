@@ -417,6 +417,14 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             .orElse(project.extensions.getByType(MutationExtension::class.java).tests)
             .map { names -> names.flatMap(TestSelection::classPatterns) }
 
+    /** `-Pmutation.excludeTests=A.b,C` or the extension's `excludeTests`, as runner exclude patterns. */
+    private fun excludedTests(project: Project): Provider<List<String>> =
+        project.providers
+            .gradleProperty(EXCLUDE_TESTS_PROPERTY)
+            .map { value -> value.split(',').map(String::trim).filter(String::isNotEmpty) }
+            .orElse(project.extensions.getByType(MutationExtension::class.java).excludeTests)
+            .map { names -> names.flatMap(TestSelection::excludePatterns) }
+
     private fun jvmTargetRun(
         project: Project,
         mutationTask: Task,
@@ -454,12 +462,13 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 }
             },
         )
+        val excluded = excludedTests(project)
         run.excludePatterns.set(
             project.provider {
                 testTask
                     .get()
                     .filter.excludePatterns
-                    .toList()
+                    .toList() + excluded.get()
             },
         )
         run.testFramework.set(project.provider { frameworkOf(testTask.get()) })
@@ -655,6 +664,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         const val TARGETED_PROPERTY = "mutation.targetedTests"
         const val CHANGED_LINES_PROPERTY = "mutation.changedLines"
         const val TESTS_PROPERTY = "mutation.tests"
+        const val EXCLUDE_TESTS_PROPERTY = "mutation.excludeTests"
         const val UPDATE_BASELINE_PROPERTY = "mutation.updateBaseline"
         const val COVERAGE_FILTERING_PROPERTY = "mutation.coverageFiltering"
         const val PARALLELISM_PROPERTY = "mutation.parallelism"
