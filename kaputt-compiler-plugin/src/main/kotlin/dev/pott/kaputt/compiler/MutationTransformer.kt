@@ -563,7 +563,10 @@ class MutationTransformer(
         val body = loop.body ?: return result
         val builder = DeclarationIrBuilder(context, scope.symbol, body.startOffset, body.endOffset)
         val check = builder.irCall(deadlineCheck)
-        if (body is IrContainerExpression) {
+        // A body that is itself a desugared `for` (the whole body of a `while`) is the
+        // `val <iterator>` + inner `while` pair the loop lowering reads as one shape: the
+        // check goes in front of it, never into it (#18).
+        if (body is IrContainerExpression && body.origin != IrStatementOrigin.FOR_LOOP) {
             // A desugared `for` keeps its induction variable at the head of the
             // body, and the loop lowering reads it from there.
             val afterLoopVariables = body.statements.indexOfFirst { it !is IrVariable }
