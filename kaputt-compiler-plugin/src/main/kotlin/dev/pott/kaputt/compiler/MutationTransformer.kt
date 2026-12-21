@@ -162,7 +162,14 @@ class MutationTransformer(
         val plans = planCallMutations(expression)
         val transformed = super.visitCall(expression)
         if (plans.isEmpty()) return transformed
-        return applyPlans(transformed, expression.type, plans, scope)
+        val (onArguments, onCall) = plans.partition { it.argumentIndex != null }
+        if (transformed is IrCall) {
+            onArguments.groupBy { it.argumentIndex!! }.forEach { (index, argumentPlans) ->
+                val argument = transformed.arguments[index] ?: return@forEach
+                transformed.arguments[index] = applyPlans(argument, argument.type, argumentPlans, scope)
+            }
+        }
+        return applyPlans(transformed, expression.type, onCall, scope)
     }
 
     override fun visitConst(expression: IrConst): IrExpression {
@@ -616,45 +623,55 @@ class MutationTransformer(
             planCharRangeStart(call, copyParent)?.let(::add)
         }
 
+    /**
+     * `until` to `..` and back, as a move of the range's end: `a until b` becomes `a until (b + 1)`, which is `a..b`,
+     * and `a..b` becomes `a..(b - 1)`, which is `a until b`. The guard sits on the bound and not around the range, so
+     * the call stays the one the compiler lowers to two comparisons in `x in a until b` and to a counted loop in
+     * `for`: around the range it was an `IntRange` built on every call, mutant or not (#9). At the type's last value
+     * the moved bound wraps — `a until Int.MAX_VALUE` becomes empty rather than reaching `Int.MAX_VALUE` — which no
+     * real range of indices meets.
+     */
     private fun planRangeMutation(
         call: IrCall,
         copyParent: IrDeclarationParent,
     ): MutantPlan? {
         val owner = call.symbol.owner
-        val (replacement, description) =
+        val (rangeClass, step, description) =
             when {
                 call.symbol in symbols.untilSymbols -> {
-                    val receiverClass = symbols.untilSymbols.getValue(call.symbol)
-                    val rangeTo =
-                        receiverClass.owner.declarations
-                            .filterIsInstance<IrSimpleFunction>()
-                            .firstOrNull { candidate ->
-                                candidate.name.asString() == "rangeTo" &&
-                                    candidate.singleRegularParameterType()?.classifierOrNull ==
-                                    receiverClass
-                            }
-                            ?: return null
-                    rangeTo.symbol to "replaced 'until' with '..'"
+                    Triple(symbols.untilSymbols.getValue(call.symbol), "plus", "replaced 'until' with '..'")
                 }
 
                 owner.name.asString() == "rangeTo" -> {
                     val parentClass = (owner.parent as? IrClass)?.symbol ?: return null
                     if (owner.singleRegularParameterType()?.classifierOrNull != parentClass) return null
-                    val until =
-                        symbols.untilSymbols.entries
-                            .firstOrNull { it.value == parentClass }
-                            ?.key
-                            ?: return null
-                    until to "replaced '..' with 'until'"
+                    if (parentClass !in symbols.untilSymbols.values) return null
+                    Triple(parentClass, "minus", "replaced '..' with 'until'")
                 }
 
                 else -> {
                     return null
                 }
             }
-        val copy = call.deepCopyWithSymbols(copyParent)
-        return plan(MutationOperator.RANGE_BOUNDARY, description, call) { builder ->
-            remapCall(builder, copy, replacement)
+        val bound = call.arguments.getOrNull(1) ?: return null
+        val isLong = rangeClass == irBuiltIns.longClass
+        val stepType = if (isLong) irBuiltIns.longClass else irBuiltIns.intClass
+        val stepFunction =
+            rangeClass.owner.declarations
+                .filterIsInstance<IrSimpleFunction>()
+                .firstOrNull { it.name.asString() == step && it.singleRegularParameterType()?.classifierOrNull == stepType }
+                ?: return null
+        val copy = bound.deepCopyWithSymbols(copyParent)
+        return plan(MutationOperator.RANGE_BOUNDARY, description, call, argumentIndex = 1) { builder ->
+            builder.irCall(stepFunction.symbol, bound.type).also { moved ->
+                moved.arguments[0] = copy
+                moved.arguments[1] =
+                    if (isLong) {
+                        IrConstImpl.long(bound.startOffset, bound.endOffset, irBuiltIns.longType, 1L)
+                    } else {
+                        IrConstImpl.int(bound.startOffset, bound.endOffset, irBuiltIns.intType, 1)
+                    }
+            }
         }
     }
 
@@ -685,14 +702,14 @@ class MutationTransformer(
         val value = start.value as Char
         if (value == Char.MAX_VALUE) return null
         val moved = value + 1
+        // On the start and not around the range, for the reason in planRangeMutation.
         return plan(
             MutationOperator.RANGE_BOUNDARY,
             "replaced range start '$value' with '$moved'",
             call,
+            argumentIndex = 0,
         ) { _ ->
-            call.deepCopyWithSymbols(copyParent).also { copy ->
-                copy.arguments[0] = IrConstImpl.char(start.startOffset, start.endOffset, start.type, moved)
-            }
+            IrConstImpl.char(start.startOffset, start.endOffset, start.type, moved)
         }
     }
 
@@ -746,6 +763,7 @@ class MutationTransformer(
         operator: MutationOperator,
         description: String,
         element: IrElement,
+        argumentIndex: Int? = null,
         mutantFactory: (DeclarationIrBuilder) -> IrExpression,
     ): MutantPlan? {
         if (operator !in operators) return null
@@ -755,6 +773,7 @@ class MutationTransformer(
             description = description,
             startOffset = element.startOffset,
             endOffset = element.endOffset,
+            argumentIndex = argumentIndex,
             mutantFactory = mutantFactory,
         )
     }
@@ -901,6 +920,8 @@ class MutationTransformer(
         val description: String,
         val startOffset: Int,
         val endOffset: Int,
+        /** Guard this argument of the call rather than the whole call. */
+        val argumentIndex: Int?,
         val mutantFactory: (DeclarationIrBuilder) -> IrExpression,
     )
 
