@@ -103,19 +103,29 @@ class MutationTransformer(
         return withScope(declaration) { super.visitFunction(declaration) }
     }
 
-    override fun visitAnonymousInitializer(declaration: IrAnonymousInitializer): IrStatement =
-        withScope(declaration) { super.visitAnonymousInitializer(declaration) }
+    // Code a compiler plugin generated (kotlinx.serialization's `$serializer` and its descriptor, say) is nobody's
+    // to test: a survivor there is no missing test, a kill only says the plugin is wired (#8). Functions are filtered
+    // by origin in visitFunction; classes, fields and initializers here. A plugin marks what it made either as
+    // GeneratedByPlugin (declarations from its FIR half: the serializable class's companion) or with a synthetic
+    // origin of its own (from its IR half: `$serializer`, origin KOTLINX_SERIALIZATION).
+    override fun visitAnonymousInitializer(declaration: IrAnonymousInitializer): IrStatement {
+        if (declaration.origin.isGenerated()) return declaration
+        return withScope(declaration) { super.visitAnonymousInitializer(declaration) }
+    }
 
     override fun visitClass(declaration: IrClass): IrStatement {
         if (declaration.hasAnnotation(DISABLE_ANNOTATION_FQ)) return declaration
+        if (declaration.origin.isGenerated()) return declaration
         return withScope(null) { super.visitClass(declaration) }
     }
 
     override fun visitField(declaration: IrField): IrStatement {
-        val isConst = declaration.correspondingPropertySymbol?.owner?.isConst == true
+        val property = declaration.correspondingPropertySymbol?.owner
+        val isConst = property?.isConst == true
         if (isConst || declaration.origin != IrDeclarationOrigin.PROPERTY_BACKING_FIELD) {
             return declaration
         }
+        if (property?.origin?.isGenerated() == true) return declaration
         return withScope(declaration) { super.visitField(declaration) }
     }
 
@@ -852,6 +862,8 @@ class MutationTransformer(
         }
 
     private fun copyParent(): IrDeclarationParent = (currentScope as? IrDeclarationParent) ?: file
+
+    private fun IrDeclarationOrigin.isGenerated(): Boolean = this is IrDeclarationOrigin.GeneratedByPlugin || isSynthetic
 
     private fun IrFunction.hasMutableOrigin(): Boolean =
         origin == IrDeclarationOrigin.DEFINED ||

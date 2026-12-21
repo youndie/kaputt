@@ -21,6 +21,7 @@ object MutationCompilerHarness {
             System.getProperty("mutation.test.fixtureClasspath"),
         ).split(File.pathSeparator)
             .map(::File)
+    private val serializationPlugin = File(requireNotNull(System.getProperty("mutation.test.serializationPlugin")))
 
     data class CompiledFixture(
         val outputDir: File,
@@ -31,6 +32,7 @@ object MutationCompilerHarness {
     fun compile(
         source: String,
         extraPluginOptions: List<String> = emptyList(),
+        withSerialization: Boolean = false,
     ): CompiledFixture {
         val workDir = createTempDirectory("mutation-plugin-test").toFile()
         val sourceFile = workDir.resolve("Fixture.kt").apply { writeText(source) }
@@ -43,6 +45,7 @@ object MutationCompilerHarness {
                 add(fixtureClasspath.joinToString(File.pathSeparator) { it.absolutePath })
                 add("-d")
                 add(outputDir.absolutePath)
+                if (withSerialization) add("-Xplugin=${serializationPlugin.absolutePath}")
                 add("-Xplugin=${pluginJar.absolutePath}")
                 addPluginOption("enabled=true")
                 addPluginOption("outputDir=${mutationDir.absolutePath}")
