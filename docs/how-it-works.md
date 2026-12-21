@@ -71,10 +71,11 @@ batches and coverage fail there, so such a mutant is treated differently.
 - **It runs in a fork of its own.** A fork switches mutants without restarting,
   and a class it has loaded is never initialised again. A mutant in that
   initializer switched on afterwards would change nothing and survive.
-- **It is verified by every test that executed any point of its file.** Coverage
-  credits the initializer to whichever test loaded the class first, which is
-  rarely the one that reads the value. The file's own code is what reads it most
-  of the time; a value read only from another file is still missed.
+- **It is verified by the whole suite.** Coverage credits the initializer to
+  whichever test loaded the class first, which is rarely the one that reads the
+  value, and nothing measured names the readers: they may be `@Composable`
+  bodies or other code without points of their own, in any file. A point no test
+  reached stays unreached, since nothing loaded its class (#26).
 
 `by lazy` blocks run once too, but inside a lambda; they are not detected and
 behave as before.
