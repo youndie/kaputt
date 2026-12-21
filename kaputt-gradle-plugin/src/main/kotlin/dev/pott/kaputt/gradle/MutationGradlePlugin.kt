@@ -110,14 +110,21 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             buildList {
                 add(SubpluginOption("enabled", "true"))
                 add(SubpluginOption("outputDir", outputDir.get().asFile.absolutePath))
-                val includes = extension.includes.get() + listOfNotNull(targetProperty.orNull)
-                includes.forEach { add(SubpluginOption("includes", it)) }
+                // `mutation.target` is a list, like `mutation.tests`: each glob becomes its own option.
+                val targets =
+                    targetProperty.orNull
+                        ?.split(',')
+                        ?.map(String::trim)
+                        ?.filter(String::isNotEmpty)
+                        .orEmpty()
+                val includes = extension.includes.get() + targets
+                includes.forEach { add(SubpluginOption("includes", requireNoComma("includes", it))) }
                 // Everything under the build directory is generated code, which
                 // no test should be expected to pin down.
                 val excludes =
                     extension.excludes.get() +
                         "${buildDir.get().asFile.absolutePath}/*"
-                excludes.forEach { add(SubpluginOption("excludes", it)) }
+                excludes.forEach { add(SubpluginOption("excludes", requireNoComma("excludes", it))) }
                 val operators = extension.operators.get()
                 operators.forEach { add(SubpluginOption("operators", it)) }
                 extension.maxMutationsPerFunction.orNull?.let { cap ->
@@ -125,6 +132,20 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 }
             }
         }
+    }
+
+    // The Kotlin Gradle plugin joins every subplugin option into one comma-separated `-P` argument, so a
+    // comma inside a value splits it and the compiler answers "Wrong plugin option format: null", naming
+    // nothing (#24). The globs know only `*` and `?`, so a comma there is never part of a working pattern.
+    private fun requireNoComma(
+        option: String,
+        glob: String,
+    ): String {
+        require(',' !in glob) {
+            "kaputt: the $option glob '$glob' contains a comma. Globs support only '*' and '?'; " +
+                "give each pattern as its own entry, or as a comma-separated list in -P$TARGET_PROPERTY."
+        }
+        return glob
     }
 
     override fun getCompilerPluginId(): String = MutationPluginNames.PLUGIN_ID

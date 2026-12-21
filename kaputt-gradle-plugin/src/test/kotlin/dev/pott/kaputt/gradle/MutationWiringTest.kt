@@ -70,6 +70,29 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN two globs in mutation target WHEN mutationTest runs THEN it mutates both files and no other (#24)`() {
+        writeProject(withTest = true)
+        val main = File(projectDir, "src/main/kotlin")
+        File(main, "Draw.kt").writeText("fun isDraw(a: Int, b: Int): Boolean = a == b\n")
+        File(main, "Untouched.kt").writeText("fun isLosing(a: Int, b: Int): Boolean = a < b\n")
+
+        val output = run("mutationTest", "-Pmutation.target=*Score.kt, *Draw.kt").output
+
+        assertContains(output, "Score.kt:")
+        assertContains(output, "Draw.kt:")
+        assertTrue("Untouched.kt:" !in output, "a file neither glob names was mutated")
+    }
+
+    @Test
+    fun `GIVEN an include glob with a comma WHEN mutationTest runs THEN the build names the glob (#24)`() {
+        writeProject(withTest = true, extraConfig = "mutation { includes.add(\"*{Score,Draw}.kt\") }")
+
+        val output = runAndFail("mutationTest").output
+
+        assertContains(output, "*{Score,Draw}.kt")
+    }
+
+    @Test
     fun `GIVEN a JUnit Platform suite with junit 4 on its classpath WHEN mutationTest runs THEN the tests are found`() {
         // Compose ui-test and the vintage engine bring junit:junit into suites
         // that run on JUnit Platform; the driver must follow the test task.
@@ -292,6 +315,15 @@ class MutationWiringTest {
             .withArguments(*args, "--stacktrace")
             .forwardOutput()
             .build()
+
+    private fun runAndFail(vararg args: String) =
+        GradleRunner
+            .create()
+            .withProjectDir(projectDir)
+            .withPluginClasspath()
+            .withArguments(*args, "--stacktrace")
+            .forwardOutput()
+            .buildAndFail()
 
     private fun writeProject(
         withTest: Boolean,
