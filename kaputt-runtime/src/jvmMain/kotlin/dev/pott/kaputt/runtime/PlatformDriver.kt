@@ -96,7 +96,9 @@ internal class PlatformDriver(
         ) {
             if (!identifier.isTest) return
             run++
-            if (result.status != org.junit.platform.engine.TestExecutionResult.Status.SUCCESSFUL) {
+            // FAILED only. ABORTED is a failed assumption, which Gradle's test task reports as skipped:
+            // counting it here failed the baseline of a suite that is green under `test` (#22).
+            if (result.status == org.junit.platform.engine.TestExecutionResult.Status.FAILED) {
                 failures++
                 result.throwable.ifPresent {
                     println(

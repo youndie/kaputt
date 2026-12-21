@@ -1,5 +1,6 @@
 package dev.pott.kaputt.runtime
 
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -45,6 +46,16 @@ class PlatformDriverTest {
         assertEquals(3, ran)
     }
 
+    @Test
+    fun `GIVEN a covering method whose assumption fails WHEN run THEN it is not a failure`() {
+        val code = driver.runMethods(listOf("$sample#takes nothing", "$sample#needs what is not there"), failFast = false)
+
+        // Aborted, as Gradle's own test task reports it, not failed: a baseline with an assumption
+        // on a missing server is green (#22).
+        assertEquals(MutationTestRunner.EXIT_SUCCESS, code)
+        assertEquals(1, ran)
+    }
+
     /** Jupiter tests; this module's suite runs on JUnit 4, so only the driver above runs them. */
     class ParameterSample {
         @org.junit.jupiter.api.Test
@@ -63,6 +74,12 @@ class PlatformDriverTest {
 
         @org.junit.jupiter.api.Test
         fun `takes nothing`() {
+            ran++
+        }
+
+        @org.junit.jupiter.api.Test
+        fun `needs what is not there`() {
+            Assumptions.assumeTrue(false, "no server for this test")
             ran++
         }
     }
