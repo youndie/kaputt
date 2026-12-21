@@ -1,6 +1,7 @@
 package dev.pott.kaputt.gradle
 
 import dev.pott.kaputt.compiler.MutationPoint
+import dev.pott.kaputt.runtime.ANY_TEST
 
 /**
  * Mutation points that run once per loaded class ([MutationPoint.runsOncePerLoad]): a top-level or
@@ -10,24 +11,19 @@ import dev.pott.kaputt.compiler.MutationPoint
  * - A fork that switches mutants never runs such a point again once its class is loaded, so a
  *   mutant there is verified only in a fork of its own, before anything loads the class.
  * - Coverage credits the point to the test that happened to load the class first, not to the tests
- *   that read the value. The tests that executed any point of the same file are the closest
- *   measured stand-in: a value is mostly read by the file's own code. One read only from another
- *   file is still missed, and its mutant can survive.
+ *   that read the value, and nothing measured names those: the value is read by code with no
+ *   mutation point of its own (a `@Composable` body, a function kaputt skips, another file), or by
+ *   a test that ran after the class was loaded (#26). So a point that any test reached is verified
+ *   by the whole suite ([ANY_TEST]). One that no test reached stays unreached: nothing loaded its
+ *   class, so nothing read the value.
  */
 object OncePerLoad {
     fun widen(
         covering: Map<String, Set<String>>,
         points: List<MutationPoint>,
-    ): Map<String, Set<String>> {
-        val onceIds = points.filter { it.runsOncePerLoad }.mapTo(HashSet()) { it.id }
-        if (onceIds.isEmpty()) return covering
-        val byFile =
+    ): Map<String, Set<String>> =
+        covering +
             points
-                .groupBy { it.filePath }
-                .mapValues { (_, inFile) -> inFile.flatMapTo(LinkedHashSet()) { covering[it.id].orEmpty() } }
-        return covering +
-            points.filter { it.id in onceIds }.mapNotNull { point ->
-                byFile[point.filePath]?.takeIf { it.isNotEmpty() }?.let { tests -> point.id to tests }
-            }
-    }
+                .filter { it.runsOncePerLoad && !covering[it.id].isNullOrEmpty() }
+                .associate { it.id to setOf(ANY_TEST) }
 }

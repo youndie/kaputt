@@ -1,12 +1,13 @@
 package dev.pott.kaputt.gradle
 
 import dev.pott.kaputt.compiler.MutationPoint
+import dev.pott.kaputt.runtime.ANY_TEST
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class OncePerLoadTest {
     @Test
-    fun `GIVEN a point run at class load WHEN widening THEN it is verified by every test of its file`() {
+    fun `GIVEN a point run at class load WHEN widening THEN the whole suite verifies it (#26)`() {
         val covering =
             mapOf(
                 "init" to setOf("FirstLoaderTest#loads"),
@@ -16,10 +17,7 @@ class OncePerLoadTest {
 
         val widened = OncePerLoad.widen(covering, POINTS)
 
-        assertEquals(
-            setOf("FirstLoaderTest#loads", "ReaderTest#reads", "ReaderTest#readsAgain"),
-            widened["init"],
-        )
+        assertEquals(setOf(ANY_TEST), widened["init"])
         assertEquals(covering["reader"], widened["reader"])
         assertEquals(covering["elsewhere"], widened["elsewhere"])
     }

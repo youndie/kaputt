@@ -183,6 +183,43 @@ class MutationWiringTest {
         assertContains(output, "KILLED ")
     }
 
+    @Test
+    fun `GIVEN a top-level value read by a test that did not load its class WHEN mutationTest runs THEN its mutants die (#26)`() {
+        writeProject(withTest = false)
+        val main = File(projectDir, "src/main/kotlin")
+        // A file whose only mutation points run at class load: nothing else in it records which tests reach it.
+        File(main, "Limits.kt").writeText("val LIMIT: Int = 2 * 3\n\nfun touch() {}\n")
+        File(main, "Gate.kt").writeText("fun isBig(x: Int): Boolean = x > LIMIT\n")
+        File(projectDir, "src/test/kotlin/GateTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import org.junit.FixMethodOrder
+            import org.junit.runners.MethodSorters
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+
+            @FixMethodOrder(MethodSorters.NAME_ASCENDING)
+            class GateTest {
+                @Test
+                fun a_loads() = touch()
+
+                @Test
+                fun b_reads() {
+                    assertEquals(false, isBig(6))
+                    assertEquals(true, isBig(7))
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val output = run("mutationTest").output
+
+        assertContains(output, "Limits.kt:1")
+        assertTrue(
+            output.lines().none { "SURVIVED Limits.kt" in it },
+            "a mutant of LIMIT survived:\n$output",
+        )
+    }
+
     /** A suite whose one test cannot pass under mutationTest, beside one that kills the mutants (#12). */
     private fun writeProjectWithAnUnrunnableTest(
         extraConfig: String = "",
