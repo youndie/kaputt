@@ -391,6 +391,8 @@ class MutationTransformer(
         symbol: IrSimpleFunctionSymbol,
         text: String,
     ): MutantPlan? {
+        // Already the empty collection: the mutant would be the original (#10).
+        if (value is IrCall && value.symbol == symbol) return null
         val typeArguments =
             (value.type as? IrSimpleType)
                 ?.arguments
