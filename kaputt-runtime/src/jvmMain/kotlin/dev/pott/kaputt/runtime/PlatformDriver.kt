@@ -31,12 +31,26 @@ internal class PlatformDriver(
     ): Int {
         val groups = if (failFast) groupByClass(methods) else listOf(methods)
         return execute(
-            groups.map { group ->
-                group.map { method ->
-                    DiscoverySelectors.selectMethod(method.substringBefore('#'), method.substringAfter('#'))
-                }
-            },
+            groups.map { group -> group.flatMap(::methodSelectors) },
         )
+    }
+
+    /**
+     * Selects a covering method by name whatever its parameters. A name alone makes the platform
+     * look for a method with none, so `fun test(@TempDir dir: File)` would run nothing (#19).
+     */
+    private fun methodSelectors(method: String): List<org.junit.platform.engine.DiscoverySelector> {
+        val className = method.substringBefore('#')
+        val methodName = method.substringAfter('#')
+        val type = runCatching { Class.forName(className, false, loader) }.getOrNull()
+        val declared =
+            type
+                ?.let { (it.methods.asSequence() + it.declaredMethods.asSequence()).filter { m -> m.name == methodName } }
+                ?.distinct()
+                ?.toList()
+                .orEmpty()
+        if (type == null || declared.isEmpty()) return listOf(DiscoverySelectors.selectMethod(className, methodName))
+        return declared.map { DiscoverySelectors.selectMethod(type, it) }
     }
 
     /** The platform decides what holds tests, so every candidate is offered. */

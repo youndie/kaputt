@@ -45,6 +45,9 @@ kotlin {
             // Both frameworks on one classpath, as in a JUnit Platform suite
             // that carries junit:junit through the vintage engine or ui-test.
             implementation("org.junit.platform:junit-platform-launcher:1.14.4")
+            // Jupiter samples for PlatformDriverTest. The module's own tests run on JUnit 4, so
+            // Gradle never runs the samples by itself.
+            implementation("org.junit.jupiter:junit-jupiter-engine:5.14.4")
         }
     }
 }
