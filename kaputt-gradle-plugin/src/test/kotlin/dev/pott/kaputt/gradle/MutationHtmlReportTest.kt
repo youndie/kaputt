@@ -33,10 +33,11 @@ class MutationHtmlReportTest {
     }
 
     @Test
-    fun `GIVEN no results WHEN rendering THEN full score without survivors section`() {
+    fun `GIVEN no results WHEN rendering THEN no score and no survivors section (#33)`() {
         val html = MutationHtmlReport.render(":demo", emptyList())
 
-        assertContains(html, "100.0%")
+        assertContains(html, "n/a")
+        assertFalse(html.contains("100.0"))
         assertFalse(html.contains("<h2>Survivors"))
     }
 
