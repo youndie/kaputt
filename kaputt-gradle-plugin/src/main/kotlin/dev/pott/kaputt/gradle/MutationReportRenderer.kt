@@ -25,7 +25,7 @@ object MutationReportRenderer {
                     "${counts.count(MutantStatus.IGNORED)} ignored (baseline), " +
                     "${counts.count(MutantStatus.ERROR)} errors",
             )
-            appendLine("  Mutation score: ${MutationScore.format(MutationScore.score(results))}%")
+            appendLine("  Mutation score: ${MutationScore.text(results)}")
             val breakdown = MutationBreakdown.byOperator(results)
             if (breakdown.size > 1) {
                 appendLine("  By mutation kind (weakest first):")
@@ -66,7 +66,7 @@ object MutationReportRenderer {
             appendLine("# Mutation report for $module")
             appendLine()
             appendLine(
-                "Mutation score: **${MutationScore.format(MutationScore.score(results))}%** " +
+                "Mutation score: **${MutationScore.text(results)}** " +
                     "(${results.size} mutants)",
             )
             appendLine()
@@ -109,7 +109,7 @@ object MutationReportRenderer {
         buildString {
             appendLine("{")
             appendLine("  \"module\": ${quote(module)},")
-            appendLine("  \"score\": ${MutationScore.format(MutationScore.score(results))},")
+            appendLine("  \"score\": ${MutationScore.score(results)?.let(MutationScore::format)},")
             appendLine("  \"byOperator\": [")
             appendJsonRows(
                 MutationBreakdown.byOperator(results).map { row ->

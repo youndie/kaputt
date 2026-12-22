@@ -95,8 +95,9 @@ class MutationScoreTest {
     }
 
     @Test
-    fun `GIVEN no results WHEN score THEN full score`() {
-        assertEquals(100.0, MutationScore.score(emptyList()))
+    fun `GIVEN no results WHEN score THEN there is none (#33)`() {
+        assertEquals(null, MutationScore.score(emptyList()))
+        assertEquals("n/a", MutationScore.text(emptyList()))
     }
 
     private fun result(status: MutantStatus) =

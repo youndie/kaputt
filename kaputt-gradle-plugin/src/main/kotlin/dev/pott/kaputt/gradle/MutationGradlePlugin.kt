@@ -250,6 +250,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             )
             task.failOnSurvived.set(extension.failOnSurvived)
             task.scoreThreshold.set(extension.scoreThreshold)
+            task.testFilter.set(testNames(project))
             task.reportsDir.set(project.layout.buildDirectory.dir("reports/mutation-test"))
             task.rootDirPath.set(project.rootDir.absolutePath)
             task.since.set(
@@ -439,11 +440,14 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     /** `-Pmutation.tests=A,B` or the extension's `tests`, as runner include patterns. */
     private fun selectedTests(project: Project): Provider<List<String>> =
+        testNames(project).map { names -> names.flatMap(TestSelection::classPatterns) }
+
+    /** The same names as they were written. */
+    private fun testNames(project: Project): Provider<List<String>> =
         project.providers
             .gradleProperty(TESTS_PROPERTY)
             .map { value -> value.split(',').map(String::trim).filter(String::isNotEmpty) }
             .orElse(project.extensions.getByType(MutationExtension::class.java).tests)
-            .map { names -> names.flatMap(TestSelection::classPatterns) }
 
     /** `-Pmutation.excludeTests=A.b,C` or the extension's `excludeTests`, as runner exclude patterns. */
     private fun excludedTests(project: Project): Provider<List<String>> =

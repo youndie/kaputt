@@ -87,14 +87,15 @@ object MutationScore {
     /**
      * Percentage of detected mutants (killed or timed out) among all mutants
      * that ran cleanly; baselined (IGNORED) mutants stay out of the score.
-     * 100.0 for an empty run.
+     * Null when there is none: nothing was measured, and a number would read
+     * as a verdict (#33).
      */
-    fun score(results: List<MutantResult>): Double {
+    fun score(results: List<MutantResult>): Double? {
         val measurable =
             results.count {
                 it.status != MutantStatus.ERROR && it.status != MutantStatus.IGNORED
             }
-        if (measurable == 0) return 100.0
+        if (measurable == 0) return null
         val detected =
             results.count {
                 it.status == MutantStatus.KILLED || it.status == MutantStatus.TIMED_OUT
@@ -104,4 +105,7 @@ object MutationScore {
 
     /** The one rendering of a score all reports and threshold messages share. */
     fun format(score: Double): String = String.format(Locale.ROOT, "%.1f", score)
+
+    /** The score of [results] for a person to read: `59.7%`, or `n/a` when nothing was measured. */
+    fun text(results: List<MutantResult>): String = score(results)?.let { "${format(it)}%" } ?: "n/a"
 }

@@ -74,10 +74,16 @@ class MutationReportRendererTest {
     }
 
     @Test
-    fun `GIVEN no results WHEN consoleSummary THEN empty run reported as full score`() {
+    fun `GIVEN no results WHEN consoleSummary THEN no score is claimed (#33)`() {
         val summary = MutationReportRenderer.consoleSummary(":demo", emptyList())
 
-        assertContains(summary, "Mutation score: 100.0%")
+        assertContains(summary, "Mutation score: n/a")
+    }
+
+    @Test
+    fun `GIVEN no results WHEN rendering markdown and json THEN no score is claimed (#33)`() {
+        assertContains(MutationReportRenderer.markdown(":demo", emptyList()), "Mutation score: **n/a**")
+        assertContains(MutationReportRenderer.json(":demo", emptyList()), "\"score\": null,")
     }
 
     @Test

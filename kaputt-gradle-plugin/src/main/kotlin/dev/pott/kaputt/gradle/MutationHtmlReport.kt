@@ -12,7 +12,7 @@ object MutationHtmlReport {
         results: List<MutantResult>,
         sourceLookup: (String) -> List<String>? = { null },
     ): String {
-        val scoreText = MutationScore.format(MutationScore.score(results))
+        val scoreText = MutationScore.text(results)
         val counts = results.groupingBy { it.status }.eachCount()
         val survivors = results.filter { it.status == MutantStatus.SURVIVED }
         val byFile = results.groupBy { it.point.filePath }
@@ -41,7 +41,7 @@ object MutationHtmlReport {
             appendLine("<section class=\"tiles\">")
             appendTile("Untested behavior", highSignal.toString(), hero = true)
             appendTile("Other survivors", (ranked.size - highSignal).toString())
-            appendTile("Score", "$scoreText%")
+            appendTile("Score", scoreText)
             appendTile("Mutants", results.size.toString())
             appendTile("Killed", counts.count(MutantStatus.KILLED))
             appendTile("Timed out", counts.count(MutantStatus.TIMED_OUT))
@@ -51,9 +51,9 @@ object MutationHtmlReport {
             appendLine("</section>")
 
             appendLine(
-                "<div class=\"meter\" role=\"img\" aria-label=\"Mutation score $scoreText percent\">",
+                "<div class=\"meter\" role=\"img\" aria-label=\"Mutation score $scoreText\">",
             )
-            appendLine("<div class=\"meter-fill\" style=\"width:$scoreText%\"></div>")
+            appendLine("<div class=\"meter-fill\" style=\"width:${MutationScore.format(MutationScore.score(results) ?: 0.0)}%\"></div>")
             appendLine("</div>")
 
             appendLine("<h2>By mutation kind <span class=\"muted\">weakest first</span></h2>")

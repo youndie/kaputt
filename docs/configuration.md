@@ -104,7 +104,10 @@ uncommitted work included, instead of every mutant in a touched file.
 `tests` replaces the test task's include filter for the baseline and every
 mutant run, so neither pays for the rest of the suite; a bare class name
 matches in any package. A survivor here means the named tests miss that line.
-Another test may still kill it, so leave `tests` out of a PR gate.
+Another test may still kill it, so leave `tests` out of a PR gate. A name no
+target's tests match fails the run: passing would read as "caught" (#33). In a
+build of several modules, name the module's own task, since the others do not
+have that test.
 
 ## Failing a build
 

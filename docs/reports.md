@@ -22,6 +22,10 @@ listed above the table.
 The score is there for trend, not as a target. A module full of data classes
 will sit low no matter how good its tests are.
 
+A run that measured nothing, because no code changed or the module has no
+tests, has no score: `n/a` in the reports, `null` in `mutation-report.json`. It
+does not fail `scoreThreshold`.
+
 ## The diff view
 
 Every mutation expands to show the surrounding source, the original line with

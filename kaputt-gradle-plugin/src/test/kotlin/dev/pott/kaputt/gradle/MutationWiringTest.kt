@@ -297,6 +297,26 @@ class MutationWiringTest {
 
     @Test
     fun `GIVEN a module tested only from another module WHEN mutationTest runs THEN those tests kill its mutants (#14)`() {
+        writeModuleTestedFromAnother()
+
+        val output = run(":lib:mutationTest").output
+
+        assertContains(output, "app-test: 0 of")
+        assertContains(output, "KILLED ")
+        assertTrue("SURVIVED " !in output, "a mutant survived the tests of :app:\n$output")
+    }
+
+    @Test
+    fun `GIVEN a test filter only another module's tests match WHEN mutationTest runs THEN they verify (#33)`() {
+        writeModuleTestedFromAnother()
+
+        val output = run(":lib:mutationTest", "-Pmutation.tests=ScoreTest").output
+
+        assertContains(output, "Target 'jvm' has no tests")
+        assertContains(output, "KILLED ")
+    }
+
+    private fun writeModuleTestedFromAnother() {
         File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\ninclude(\"lib\", \"app\")\n")
         File(projectDir, "build.gradle.kts").writeText("")
         val lib = File(projectDir, "lib")
@@ -341,12 +361,6 @@ class MutationWiringTest {
             }
             """.trimIndent(),
         )
-
-        val output = run(":lib:mutationTest").output
-
-        assertContains(output, "app-test: 0 of")
-        assertContains(output, "KILLED ")
-        assertTrue("SURVIVED " !in output, "a mutant survived the tests of :app:\n$output")
     }
 
     @Test
@@ -449,6 +463,17 @@ class MutationWiringTest {
 
         assertTrue("] ERROR " !in output, "a mutant could not run its tests:\n$output")
         assertContains(output, "KILLED ")
+    }
+
+    @Test
+    fun `GIVEN a test filter that matches nothing WHEN mutationTest runs THEN the build fails and names it (#33)`() {
+        writeProject(withTest = true)
+
+        val output = runAndFail("mutationTest", "-Pmutation.tests=ScoreTset").output
+
+        assertContains(output, "-Pmutation.tests=ScoreTset")
+        val report = File(projectDir, "build/reports/mutation-test/mutation-report.json").readText()
+        assertContains(report, "\"score\": null")
     }
 
     @Test

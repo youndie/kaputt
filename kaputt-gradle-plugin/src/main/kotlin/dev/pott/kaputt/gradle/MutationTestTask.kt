@@ -99,6 +99,10 @@ abstract class MutationTestTask : DefaultTask() {
     @get:Input
     abstract val changedLinesOnly: Property<Boolean>
 
+    /** The test classes the caller narrowed the run to, as written; empty for the whole suite. */
+    @get:Input
+    abstract val testFilter: ListProperty<String>
+
     /** Path of the checked-in baseline of accepted (ignored) survivor ids. */
     @get:Internal
     abstract val baselinePath: Property<String>
@@ -154,6 +158,17 @@ abstract class MutationTestTask : DefaultTask() {
                     "but nothing can verify them.",
             )
             writeReports(reports, emptyList())
+            // A module without tests is an answer. A named test that no target has is a question
+            // nobody asked, usually a typo, and passing would answer it with "caught" (#33).
+            val filter = testFilter.get()
+            if (filter.isNotEmpty()) {
+                throw GradleException(
+                    "No test of $moduleName matches -P${MutationGradlePlugin.TESTS_PROPERTY}=" +
+                        "${filter.joinToString(",")} (or `mutation { tests }`), so none of the " +
+                        "${points.size} mutants was verified. Check the name, and in a build of " +
+                        "several modules name the module's own task.",
+                )
+            }
             return
         }
         logger.lifecycle(
@@ -762,7 +777,8 @@ abstract class MutationTestTask : DefaultTask() {
             )
         }
         val threshold = scoreThreshold.get()
-        if (score < threshold) {
+        // Nothing measured is not a low score: a branch that changes no code has to pass its gate.
+        if (score != null && score < threshold) {
             throw GradleException(
                 "Mutation score ${MutationScore.format(
                     score,
