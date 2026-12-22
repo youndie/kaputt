@@ -63,8 +63,12 @@ class MutationCoverageTableTest {
         )
         val length = codeLength(runtime, GUARD_NAME, TABLE_GUARD)
 
-        // `id == active` is Intrinsics.areEqual, which the guard made without coverage calls too.
-        assertEquals(listOf("kotlin/jvm/internal/Intrinsics.areEqual"), calls)
+        // `id == active` is Intrinsics.areEqual, which the guard made without coverage calls too. The
+        // other call is the branch a Gradle daemon takes (#13); the runner's process never takes it.
+        assertEquals(
+            listOf("dev/pott/kaputt/runtime/MutationControl_jvmKt.remoteMutationActive", "kotlin/jvm/internal/Intrinsics.areEqual"),
+            calls,
+        )
         assertTrue(length in 1..MAX_INLINE_SIZE, "the guard is $length bytes, more than the JIT always inlines")
     }
 

@@ -5,6 +5,7 @@ import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -346,6 +347,68 @@ class MutationWiringTest {
         assertContains(output, "app-test: 0 of")
         assertContains(output, "KILLED ")
         assertTrue("SURVIVED " !in output, "a mutant survived the tests of :app:\n$output")
+    }
+
+    @Test
+    fun `GIVEN a Gradle plugin tested through TestKit WHEN mutationTest runs THEN the daemon's code is reached and killed (#13)`() {
+        File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\n")
+        File(projectDir, "build.gradle.kts").writeText(
+            """
+            plugins {
+                `java-gradle-plugin`
+                id("org.jetbrains.kotlin.jvm") version "$KOTLIN_VERSION"
+                id("dev.pott.kaputt")
+            }
+            repositories { mavenCentral(); mavenLocal() }
+            dependencies {
+                testImplementation(gradleTestKit())
+                testImplementation(kotlin("test-junit"))
+            }
+            gradlePlugin {
+                plugins { create("score") { id = "score"; implementationClass = "ScorePlugin" } }
+            }
+            """.trimIndent(),
+        )
+        File(projectDir, "src/main/kotlin/Score.kt")
+            .apply { parentFile.mkdirs() }
+            .writeText("fun isWinning(a: Int, b: Int): Boolean = a > b\n")
+        File(projectDir, "src/main/kotlin/ScorePlugin.kt").writeText(
+            """
+            import org.gradle.api.Plugin
+            import org.gradle.api.Project
+
+            class ScorePlugin : Plugin<Project> {
+                override fun apply(project: Project) {
+                    println("score: " + isWinning(1, 1) + " " + isWinning(2, 1))
+                }
+            }
+            """.trimIndent(),
+        )
+        File(projectDir, "src/test/kotlin/ScorePluginTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import org.gradle.testkit.runner.GradleRunner
+            import java.io.File
+            import kotlin.test.Test
+            import kotlin.test.assertTrue
+
+            class ScorePluginTest {
+                @Test
+                fun boundary() {
+                    val dir = File.createTempFile("score", "").apply { delete(); mkdirs() }
+                    File(dir, "settings.gradle.kts").writeText("")
+                    File(dir, "build.gradle.kts").writeText("plugins { id(\"score\") }")
+                    val output = GradleRunner.create().withProjectDir(dir).withPluginClasspath().withArguments("help").build().output
+                    dir.deleteRecursively()
+                    assertTrue("score: false true" in output, output)
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val output = run("mutationTest").output
+
+        assertTrue("SURVIVED Score.kt" !in output, "a mutant the daemon runs survived:\n$output")
+        assertEquals(4, Regex("KILLED Score\\.kt").findAll(output).count(), output)
     }
 
     @Test

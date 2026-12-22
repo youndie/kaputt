@@ -7,7 +7,81 @@ internal actual fun readActiveMutation(): String? = System.getProperty(MUTATION_
 
 internal actual fun readDeadlineMillis(): Long = System.getenv(MUTATION_DEADLINE_ENV)?.toLongOrNull() ?: 0L
 
-private val coverageFile: File? = (System.getProperty(MUTATION_COVERAGE_PROPERTY) ?: System.getenv(MUTATION_COVERAGE_ENV))?.let(::File)
+/** Set by the runner to its own pid, and seen by every Gradle daemon its tests build in. */
+const val MUTATION_RUNNER_PROPERTY: String = "kotlin.mutation.runner"
+
+/** The test the runner is executing, for coverage recorded in another process. */
+const val MUTATION_TEST_PROPERTY: String = "kotlin.mutation.test"
+
+/** Suffix, before the pid, of the coverage file another process appends to. */
+const val REMOTE_COVERAGE_SUFFIX: String = ".remote-"
+
+private val ownPid: String = ProcessHandle.current().pid().toString()
+
+internal actual fun isRemoteProcess(): Boolean = System.getProperty(MUTATION_RUNNER_PROPERTY).let { it != null && it != ownPid }
+
+/**
+ * Marks this process as the runner and hands what a daemon needs to the system properties, which
+ * Gradle copies into a TestKit daemon on every build (#13).
+ */
+internal fun markMutationRunner() {
+    System.setProperty(MUTATION_RUNNER_PROPERTY, ownPid)
+    coverageFile?.let { System.setProperty(MUTATION_COVERAGE_PROPERTY, it.absolutePath) }
+}
+
+private fun isRunnerProcess(): Boolean = System.getProperty(MUTATION_RUNNER_PROPERTY) == ownPid
+
+internal actual fun publishActiveMutation(id: String?) {
+    if (!isRunnerProcess()) return
+    if (id == null) System.clearProperty(MUTATION_PROPERTY) else System.setProperty(MUTATION_PROPERTY, id)
+}
+
+private val remoteLock = Any()
+private val remoteSeen = HashSet<String>()
+private var remoteSink: File? = null
+private var remoteWriter: java.io.Writer? = null
+
+/**
+ * A daemon is reused across the runner's builds, so everything is read per guard. A hit is written
+ * at once, one `id\ttest` line per point and test: the daemon outlives no runner but is never told
+ * when the run ends, so nothing can wait for a flush.
+ */
+internal actual fun remoteMutationActive(id: String): Boolean {
+    val coverage = System.getProperty(MUTATION_COVERAGE_PROPERTY)
+    if (coverage != null) recordRemote(coverage, id, System.getProperty(MUTATION_TEST_PROPERTY) ?: ANY_TEST)
+    return id == System.getProperty(MUTATION_PROPERTY)
+}
+
+private fun recordRemote(
+    coverage: String,
+    id: String,
+    test: String,
+) {
+    synchronized(remoteLock) {
+        val sink = File(coverage + REMOTE_COVERAGE_SUFFIX + ownPid)
+        if (sink != remoteSink) {
+            remoteWriter?.close()
+            remoteSeen.clear()
+            remoteSink = sink
+            remoteWriter = sink.apply { parentFile?.mkdirs() }.bufferedWriter()
+        }
+        if (!remoteSeen.add("$id\t$test")) return
+        val out = remoteWriter ?: return
+        out.write(id)
+        out.write("\t")
+        out.write(test)
+        out.write("\n")
+        out.flush()
+    }
+}
+
+// Read here, in the process that started with them; a remote process never writes this file.
+private val coverageFile: File? =
+    if (isRemoteProcess()) {
+        null
+    } else {
+        (System.getProperty(MUTATION_COVERAGE_PROPERTY) ?: System.getenv(MUTATION_COVERAGE_ENV))?.let(::File)
+    }
 
 /**
  * The points of one source file, slot by slot. A guard only ever writes [reached]; which tests
@@ -63,6 +137,9 @@ private var currentTest: String? = null
 private val looseTables = ConcurrentHashMap<String, BooleanArray>()
 
 actual fun mutationCurrentTest(name: String?) {
+    if (isRunnerProcess()) {
+        if (name == null) System.clearProperty(MUTATION_TEST_PROPERTY) else System.setProperty(MUTATION_TEST_PROPERTY, name)
+    }
     synchronized(coverageLock) {
         settle()
         currentTest = name

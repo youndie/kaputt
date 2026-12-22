@@ -52,6 +52,7 @@ object MutationTestRunner {
 
     @JvmStatic
     fun main(args: Array<String>) {
+        markMutationRunner()
         val exit =
             try {
                 val failFast = FAIL_FAST_ARG in args

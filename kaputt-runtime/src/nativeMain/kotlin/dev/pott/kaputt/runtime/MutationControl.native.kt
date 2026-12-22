@@ -24,3 +24,9 @@ internal actual fun registerCoverageTable(
 internal actual fun writeCoverage() = Unit
 
 actual fun mutationCurrentTest(name: String?) = Unit
+
+internal actual fun isRemoteProcess(): Boolean = false
+
+internal actual fun remoteMutationActive(id: String): Boolean = false
+
+internal actual fun publishActiveMutation(id: String?) = Unit
