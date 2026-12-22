@@ -9,6 +9,7 @@ import dev.pott.kaputt.runtime.ANY_TEST
 import dev.pott.kaputt.runtime.MUTATION_COVERAGE_ENV
 import dev.pott.kaputt.runtime.MUTATION_DEADLINE_ENV
 import dev.pott.kaputt.runtime.MutationTestRunner
+import dev.pott.kaputt.runtime.REMOTE_COVERAGE_SUFFIX
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -788,20 +789,25 @@ abstract class MutationTestTask : DefaultTask() {
             if (kind != TargetRun.TargetKind.JVM || !coverageFiltering.get()) return
             val file = coverageFile(logsDir)
             if (!file.isFile) return
-            coveringTests =
-                file
-                    .readLines()
-                    .filter(String::isNotBlank)
-                    .associate { line ->
-                        val id = line.substringBefore('\t')
-                        val tests =
-                            line
-                                .substringAfter('\t', "")
-                                .split(MutationTestRunner.TEST_SEPARATOR)
-                                .filter(String::isNotBlank)
-                                .toSet()
-                        id to tests
-                    }.let { covering -> OncePerLoad.widen(covering, points) }
+            // What a Gradle daemon recorded for the runner's TestKit builds sits beside the file,
+            // one per daemon, one `id\ttest` line per hit (#13).
+            val remote =
+                logsDir
+                    .listFiles { f -> f.name.startsWith(file.name + REMOTE_COVERAGE_SUFFIX) }
+                    .orEmpty()
+                    .sortedBy { it.name }
+            val covering = HashMap<String, MutableSet<String>>()
+            (listOf(file) + remote).forEach { source ->
+                source.readLines().filter(String::isNotBlank).forEach { line ->
+                    val tests =
+                        line
+                            .substringAfter('\t', "")
+                            .split(MutationTestRunner.TEST_SEPARATOR)
+                            .filter(String::isNotBlank)
+                    covering.getOrPut(line.substringBefore('\t')) { LinkedHashSet() }.addAll(tests)
+                }
+            }
+            coveringTests = OncePerLoad.widen(covering, points)
         }
 
         private fun coverageFile(logsDir: File): File = logsDir.resolve("coverage-$name.txt")

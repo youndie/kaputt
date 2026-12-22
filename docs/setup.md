@@ -79,6 +79,14 @@ Java left alone, whatever generates it.
   classloader; the run warns when it finds one. A multiplatform module with an
   Android target opts in with `instrumentAndroid` and `additionalJvmTestTasks`
   instead.
+- **Gradle plugins**: a plugin tested through TestKit works as is. Its code
+  runs in a TestKit daemon, not in the test JVM, and the runner reaches it
+  through system properties, which Gradle hands to the daemon on every build:
+  the active mutant, the current test and the coverage sink. A test that runs
+  Gradle in a process of its own, outside the TestKit runner, is not reached.
+  A test that
+  applies the plugin by coordinate from a repository it published to reads a
+  copy no mutant changes; leave it out with `excludeTests`.
 - **Android instrumented tests**: `instrumentedTests.set(true)` verifies the
   mutants with the `androidTest` suite on a connected device instead of with
   the unit tests.

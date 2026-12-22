@@ -25,6 +25,20 @@ const val MUTATION_DEADLINE_ENV: String = "KOTLIN_MUTATION_DEADLINE_MS"
 
 internal expect fun readActiveMutation(): String?
 
+/**
+ * True in a process the runner did not start but whose code it verifies: a Gradle daemon running
+ * a TestKit build for the test the runner is executing. Gradle hands the client's system properties
+ * to the daemon on every build, so there the active mutant, the current test and the coverage sink
+ * are read from them on each guard instead of once per process (#13).
+ */
+internal expect fun isRemoteProcess(): Boolean
+
+/** The guard of a [remote] process. Kept out of the guards' bodies so they stay inlinable. */
+internal expect fun remoteMutationActive(id: String): Boolean
+
+/** Makes the active mutant visible to the processes the runner's tests start. */
+internal expect fun publishActiveMutation(id: String?)
+
 internal expect fun readDeadlineMillis(): Long
 
 /** Records an executed mutation point; a no-op unless a coverage run is active. */
@@ -65,6 +79,7 @@ private var _activeMutation: String? = readActiveMutation()
  */
 fun setActiveMutation(id: String?) {
     _activeMutation = id
+    publishActiveMutation(id)
     startedAt = if (id != null && deadlineMillis > 0) TimeSource.Monotonic.markNow() else null
 }
 
@@ -97,6 +112,8 @@ fun mutationCheckDeadline() {
 
 private val coverageRun: Boolean = isCoverageRun()
 
+private val remote: Boolean = isRemoteProcess()
+
 /**
  * Guard injected around every generated mutant. The active mutation is fixed
  * for the lifetime of the process so instrumented code pays a single read.
@@ -104,6 +121,7 @@ private val coverageRun: Boolean = isCoverageRun()
  * mutation no test ever reaches cannot be detected, so it never has to be run.
  */
 fun isMutationActive(id: String): Boolean {
+    if (remote) return remoteMutationActive(id)
     if (coverageRun) recordReached(id)
     return id == _activeMutation
 }
@@ -116,13 +134,15 @@ fun isMutationActive(id: String): Boolean {
  * them. kesh's expiry cycle, which has a time budget of its own, deleted 33 of 100 000 keys a cycle
  * in a coverage baseline whose guards called a recorder that did nothing at all, and every key with
  * the guard storing into a field: the call, not the bookkeeping, was the cost (#17). Keep this body
- * free of calls and small enough to be inlined at every guard.
+ * free of calls and small enough to be inlined at every guard. The one call, for a [remote] process,
+ * sits on a branch the runner's own process never takes.
  */
 fun isMutationActive(
     id: String,
     reached: BooleanArray,
     index: Int,
 ): Boolean {
+    if (remote) return remoteMutationActive(id)
     if (coverageRun) reached[index] = true
     return id == _activeMutation
 }
