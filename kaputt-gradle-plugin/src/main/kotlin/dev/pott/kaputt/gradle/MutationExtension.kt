@@ -36,6 +36,14 @@ abstract class MutationExtension {
     /** Extra jvm Test tasks that verify mutants, keyed by manifest target name. */
     abstract val additionalJvmTestTasks: MapProperty<String, String>
 
+    /**
+     * Test tasks of other modules, by path (`":net:test"`), that verify this module's JVM mutants
+     * as well as its own tests do: for code whose behaviour is tested from a module that depends on
+     * it. Each runs as a target of its own, named after the path, against this module's JVM
+     * manifest; a mutant is killed if either kills it (#14).
+     */
+    abstract val verifyingTestTasks: ListProperty<String>
+
     /** Also instrument `androidJvm` main compilations. Experimental. */
     abstract val instrumentAndroid: Property<Boolean>
 

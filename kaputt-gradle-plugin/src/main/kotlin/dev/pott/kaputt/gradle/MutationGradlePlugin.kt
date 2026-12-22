@@ -53,6 +53,9 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         }
         registerMutationTestTasks(target)
         if (target.isMutationRequested()) {
+            target.afterEvaluate { registerClasspathListings(it) }
+        }
+        if (target.isMutationRequested()) {
             // The manifest is written while compiling, so a cached, up-to-date
             // or incremental compile leaves the run with no mutants. It cannot
             // be declared as a task output: every compilation of the module
@@ -279,6 +282,9 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
             extension.additionalJvmTestTasks.get().forEach { (targetName, testTaskName) ->
                 task.targetRuns.add(jvmTargetRun(project, task, targetName, testTaskName))
             }
+            extension.verifyingTestTasks.get().forEach { path ->
+                task.targetRuns.add(verifyingTestRun(project, task, path))
+            }
         }
     }
 
@@ -452,6 +458,75 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         mutationTask: Task,
         targetName: String,
         testTaskName: String,
+    ): TargetRun = jvmTargetRun(project, mutationTask, targetName, project.tasks.named(testTaskName, Test::class.java))
+
+    /**
+     * A test task of another module verifying this module's JVM mutants. Its classpath already holds
+     * this module's classes, instrumented like every module's are once `mutationTest` is named; the
+     * run only reads this module's manifest instead of one of its own.
+     */
+    private fun verifyingTestRun(
+        project: Project,
+        mutationTask: MutationTestTask,
+        path: String,
+    ): TargetRun {
+        require(path.startsWith(":") && path.lastIndexOf(':') > 0) {
+            "mutation.verifyingTestTasks takes task paths such as ':net:test', not '$path'"
+        }
+        val manifests =
+            mutationTask.targetRuns
+                .get()
+                .filter { it.kind.get() == TargetRun.TargetKind.JVM }
+                .map { it.manifestName.getOrElse(it.targetName.get()) }
+                .distinct()
+        val manifest =
+            manifests.singleOrNull()
+                ?: error(
+                    "mutation.verifyingTestTasks of ${project.path} needs exactly one JVM target to verify, " +
+                        "found ${manifests.ifEmpty { listOf("none") }.joinToString()}",
+                )
+        val owner = project.project(path.substringBeforeLast(':').ifEmpty { ":" })
+        val testTaskName = path.substringAfterLast(':')
+        val testTask =
+            project.provider {
+                owner.tasks.findByName(testTaskName) as? Test
+                    ?: error("mutation.verifyingTestTasks of ${project.path}: '$path' is not a Test task")
+            }
+        val listing = owner.tasks.named(TestClasspathListing.nameFor(testTaskName), TestClasspathListing::class.java)
+        val classpath =
+            listing.flatMap { it.listing }.map { file ->
+                file.asFile
+                    .readLines()
+                    .filter(String::isNotBlank)
+                    .map(::File)
+            }
+        return jvmTargetRun(project, mutationTask, path.removePrefix(":").replace(':', '-'), testTask, classpath).apply {
+            manifestName.set(manifest)
+        }
+    }
+
+    /** A [TestClasspathListing] next to each test task in [verifyingTestTasks][MutationExtension.verifyingTestTasks]. */
+    private fun registerClasspathListings(project: Project) {
+        val extension = project.extensions.getByType(MutationExtension::class.java)
+        extension.verifyingTestTasks.getOrElse(emptyList()).forEach { path ->
+            val owner = project.project(path.substringBeforeLast(':').ifEmpty { ":" })
+            val testTaskName = path.substringAfterLast(':')
+            val name = TestClasspathListing.nameFor(testTaskName)
+            if (name in owner.tasks.names) return@forEach
+            owner.tasks.register(name, TestClasspathListing::class.java) { listing ->
+                // Through a provider, as for the module's own run: depending on the test task would run it.
+                listing.classpath.from(owner.provider { owner.tasks.getByName(testTaskName).let { (it as Test).classpath } })
+                listing.listing.set(owner.layout.buildDirectory.file("mutation/classpath-$testTaskName.txt"))
+            }
+        }
+    }
+
+    private fun jvmTargetRun(
+        project: Project,
+        mutationTask: Task,
+        targetName: String,
+        testTask: Provider<out Test>,
+        classpath: Any = project.provider { testTask.get().classpath },
     ): TargetRun {
         val run = project.objects.newInstance(TargetRun::class.java)
         run.targetName.set(targetName)
@@ -459,8 +534,7 @@ class MutationGradlePlugin : KotlinCompilerPluginSupportPlugin {
         // Reading through a provider drops the task provenance, so mutationTest
         // depends on the compile tasks behind the classpath rather than on a
         // full test run. Its baseline covers what that run would have verified.
-        val testTask = project.tasks.named(testTaskName, Test::class.java)
-        run.classpath.from(project.provider { testTask.get().classpath })
+        run.classpath.from(classpath)
         run.testClassesDirs.from(project.provider { testTask.get().testClassesDirs })
         // What the test task depends on explicitly - a fixture it generates, a publication its tests
         // resolve - is not behind its classpath, and the baseline fails without it (#11).
