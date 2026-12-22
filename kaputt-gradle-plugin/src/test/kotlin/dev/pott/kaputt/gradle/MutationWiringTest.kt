@@ -295,6 +295,60 @@ class MutationWiringTest {
     }
 
     @Test
+    fun `GIVEN a module tested only from a module that depends on it WHEN mutationTest runs THEN that module's tests kill its mutants (#14)`() {
+        File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\ninclude(\"lib\", \"app\")\n")
+        File(projectDir, "build.gradle.kts").writeText("")
+        val lib = File(projectDir, "lib")
+        File(lib, "build.gradle.kts").apply { parentFile.mkdirs() }.writeText(
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm") version "$KOTLIN_VERSION"
+                id("dev.pott.kaputt")
+            }
+            repositories { mavenCentral(); mavenLocal() }
+            mutation { verifyingTestTasks.add(":app:test") }
+            """.trimIndent(),
+        )
+        File(lib, "src/main/kotlin/Score.kt")
+            .apply { parentFile.mkdirs() }
+            .writeText("fun isWinning(a: Int, b: Int): Boolean = a > b\n")
+        val app = File(projectDir, "app")
+        File(app, "build.gradle.kts").apply { parentFile.mkdirs() }.writeText(
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm") version "$KOTLIN_VERSION"
+                id("dev.pott.kaputt")
+            }
+            repositories { mavenCentral(); mavenLocal() }
+            dependencies {
+                implementation(project(":lib"))
+                testImplementation(kotlin("test-junit"))
+            }
+            """.trimIndent(),
+        )
+        File(app, "src/test/kotlin/ScoreTest.kt").apply { parentFile.mkdirs() }.writeText(
+            """
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+
+            class ScoreTest {
+                @Test
+                fun boundary() {
+                    assertEquals(false, isWinning(1, 1))
+                    assertEquals(true, isWinning(2, 1))
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val output = run(":lib:mutationTest").output
+
+        assertContains(output, "app-test: 0 of")
+        assertContains(output, "KILLED ")
+        assertTrue("SURVIVED " !in output, "a mutant survived the tests of :app:\n$output")
+    }
+
+    @Test
     fun `GIVEN a test name with a comma WHEN mutationTest batches mutants THEN the test is found`() {
         // JUnit Platform: it refuses a method it cannot find, where JUnit 4
         // reports a failure and the mutant would pass for killed.

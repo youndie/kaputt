@@ -27,6 +27,7 @@ mutation {
     androidVariant.set("debug")
     instrumentedTests.set(false)
     additionalJvmTestTasks.put("android", "testDebugUnitTest")
+    verifyingTestTasks.add(":app:test")
 }
 ```
 
@@ -65,6 +66,27 @@ more than one is attached; without it a run refuses to guess.
 Empty means every jvm target. Native targets are opt-in because each mutant
 reruns their test binaries, and targets whose tests cannot run on the current
 host are skipped with a warning.
+
+## Tests in another module
+
+A module whose behaviour is tested from a module that depends on it, a client
+library tested through the server that uses it, has no tests of its own that
+reach its code. Name those tests by task path:
+
+```kotlin
+mutation {
+    verifyingTestTasks.add(":net:test")
+}
+```
+
+Each path runs as a target of its own, named after it (`net-test`), against
+this module's JVM mutants. A mutant is killed if either that target or the
+module's own tests kill it, and coverage still decides which of those tests
+verify it. The other module's classpath already holds this module's classes:
+every module is instrumented once `mutationTest` is named. The path's project
+gets a `<task>MutationClasspath` task that writes its test classpath to a file,
+because Gradle refuses to resolve one project's configuration from another
+project's task (#14).
 
 ## Checking the change you just made
 
