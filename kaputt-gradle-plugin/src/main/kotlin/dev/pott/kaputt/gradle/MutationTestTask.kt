@@ -26,8 +26,10 @@ import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 @DisableCachingByDefault(
     because = "the value of this task is the fresh verdict of every mutant run",
@@ -413,7 +415,7 @@ abstract class MutationTestTask : DefaultTask() {
                         )
                     }.map(Future<ProcessOutcome>::get)
             } finally {
-                pool.shutdown()
+                pool.endForks()
             }
         return runs.zip(outcomes).mapNotNull { (run, outcome) ->
             when {
@@ -532,8 +534,18 @@ abstract class MutationTestTask : DefaultTask() {
                 }
             }
         } finally {
-            pool.shutdownNow()
+            pool.endForks()
         }
+    }
+
+    /**
+     * Interrupts the workers and waits until each has ended its fork. Not waiting would report a
+     * cancelled build as over while its forks still run. Gradle gives a cancelled build ten seconds
+     * before it kills the daemon, and a daemon killed here could no longer end them (#30).
+     */
+    private fun ExecutorService.endForks() {
+        shutdownNow()
+        awaitTermination(MutantExecutor.KILL_GRACE_SECONDS + 1, TimeUnit.SECONDS)
     }
 
     /**

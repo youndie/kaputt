@@ -3,9 +3,11 @@ package dev.pott.kaputt.gradle
 import dev.pott.kaputt.runtime.MutationTestRunner
 import java.io.File
 import java.nio.file.Files
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class MutantExecutorTest {
@@ -41,6 +43,38 @@ class MutantExecutorTest {
 
         assertFalse(outcome.stoppedOnFailure)
         assertEquals(0, outcome.exitCode)
+    }
+
+    @Test
+    fun `GIVEN a running fork WHEN the waiting thread is interrupted THEN the fork is ended too (#30)`() {
+        // Both ways of waiting: polling for progress, and one wait for the exit.
+        listOf(30L, 0L).forEach { stallSeconds ->
+            val pidFile = File(logs, "pid-$stallSeconds")
+            var thrown: Throwable? = null
+            val worker =
+                thread {
+                    thrown =
+                        runCatching {
+                            MutantExecutor(logs).execute(
+                                listOf("/bin/sh", "-c", "echo $$ > '$pidFile'; exec sleep 60"),
+                                emptyMap(),
+                                "interrupted-$stallSeconds",
+                                timeoutSeconds = 60,
+                                stallSeconds = stallSeconds,
+                            )
+                        }.exceptionOrNull()
+                }
+            val fork = awaitProcess(pidFile)
+            try {
+                worker.interrupt()
+                worker.join(20_000)
+
+                assertFalse(fork.isAlive, "the fork outlived its cancelled run, stallSeconds = $stallSeconds")
+                assertIs<InterruptedException>(thrown)
+            } finally {
+                fork.destroyForcibly()
+            }
+        }
     }
 
     @Test
