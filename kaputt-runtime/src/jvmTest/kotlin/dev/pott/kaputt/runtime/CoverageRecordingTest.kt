@@ -48,7 +48,9 @@ object CoverageAttributionMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val table = mutationCoverageTable("loaded,first-only,both", "after,never,twice-apart")
-        fun hit(id: String) = isMutationActive(id, table, listOf("loaded", "first-only", "both", "after", "never", "twice-apart").indexOf(id))
+
+        fun hit(id: String) =
+            isMutationActive(id, table, listOf("loaded", "first-only", "both", "after", "never", "twice-apart").indexOf(id))
 
         hit("loaded")
         mutationCurrentTest("First#test")

@@ -77,7 +77,10 @@ class FileCoverageTable(
                 }.apply {
                     body =
                         DeclarationIrBuilder(context, symbol).irBlockBody {
-                            +irDelegatingConstructorCall(irBuiltIns.anyClass.owner.constructors.single())
+                            +irDelegatingConstructorCall(
+                                irBuiltIns.anyClass.owner.constructors
+                                    .single(),
+                            )
                             +IrInstanceInitializerCallImpl(startOffset, endOffset, holderSymbol, irBuiltIns.unitType)
                         }
                 }

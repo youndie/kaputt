@@ -84,7 +84,12 @@ class MutationCoverageTableTest {
             }
             val reached = file.readLines().map { it.substringBefore('\t') }.toSet()
 
-            val onLine = { line: Int -> fixture.mutations.filter { it.line == line }.map { it.id }.toSet() }
+            val onLine = { line: Int ->
+                fixture.mutations
+                    .filter { it.line == line }
+                    .map { it.id }
+                    .toSet()
+            }
             val counted = onLine(SOURCE.lineOf("// counted"))
             val unused = onLine(SOURCE.lineOf("// never called"))
             assertTrue(counted.isNotEmpty() && unused.isNotEmpty())
@@ -148,6 +153,7 @@ class MutationCoverageTableTest {
         }
         input.skipBytes(6)
         input.skipBytes(2 * input.readUnsignedShort())
+
         fun members(onMember: (String, String, () -> Int?) -> Int?): Int? {
             repeat(input.readUnsignedShort()) {
                 input.skipBytes(2)
