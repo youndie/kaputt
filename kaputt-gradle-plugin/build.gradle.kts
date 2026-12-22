@@ -64,6 +64,7 @@ tasks.test {
     // from the local repository, so they have to be there first.
     dependsOn(":kaputt-runtime:publishToMavenLocal", ":kaputt-compiler-plugin:publishToMavenLocal")
     systemProperty("mutation.test.kotlinVersion", libs.versions.kotlin.get())
+    systemProperty("mutation.test.gradleHome", gradle.gradleHomeDir!!.absolutePath)
     systemProperty("mutation.test.examplesDir", rootProject.file("examples").absolutePath)
     // Without this the example tests keep a cached verdict when an example
     // changes, which is the one thing they exist to notice.

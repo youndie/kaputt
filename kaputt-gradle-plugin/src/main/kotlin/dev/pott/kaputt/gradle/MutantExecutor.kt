@@ -41,11 +41,19 @@ class MutantExecutor(
                 .redirectOutput(logFile)
         builder.environment().putAll(environment)
         val process = builder.start()
-        val end = process.awaitWhileProgressing(logFile, timeoutSeconds, stallSeconds, stopOnFailure)
-        if (end != End.FINISHED) {
-            process.destroyForcibly()
-            process.waitFor(KILL_GRACE_SECONDS, TimeUnit.SECONDS)
-        }
+        val end =
+            try {
+                process.awaitWhileProgressing(logFile, timeoutSeconds, stallSeconds, stopOnFailure)
+            } finally {
+                // Also when the wait is interrupted: a cancelled build interrupts it, and nobody else
+                // knows the fork. One left behind keeps a core until its batch ends, or for good when
+                // its mutant broke a loop (#30). Only the fork itself: a TestKit daemon it started may
+                // be running a build for the fork next to it by now.
+                if (process.isAlive) {
+                    process.destroyForcibly()
+                    process.waitFor(KILL_GRACE_SECONDS, TimeUnit.SECONDS)
+                }
+            }
         val durationMs = (System.nanoTime() - start) / NANOS_PER_MILLI
         return when (end) {
             End.FINISHED -> ProcessOutcome(process.exitValue(), timedOut = false, durationMs = durationMs)
@@ -103,7 +111,9 @@ class MutantExecutor(
 
     companion object {
         private const val POLL_MILLIS = 250L
-        private const val KILL_GRACE_SECONDS = 10L
+
+        /** How long a killed fork may take to be gone. */
+        const val KILL_GRACE_SECONDS = 5L
         private const val NANOS_PER_MILLI = 1_000_000L
     }
 }
