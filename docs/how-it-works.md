@@ -70,6 +70,23 @@ survived rather than killed. The filter can skip a mutant into survived; it
 can never turn one into killed. Set `coverageFiltering.set(false)` for an
 exact, slower run.
 
+## Code that runs in a Gradle daemon
+
+A Gradle plugin's tests run it in a TestKit daemon: another JVM, started by
+the test and reused for every build the test JVM runs. The runner marks itself
+with `kotlin.mutation.runner` (its pid) and keeps three more system properties
+current: the active mutant, the test it is executing and the coverage file.
+Gradle copies the client's system properties into the daemon at the start of
+every build, so a guard that finds the runner property naming another process
+reads the active mutant from the property on each call instead of once.
+
+During the coverage run such a guard also appends `id<TAB>test` to
+`coverage-<target>.txt.remote-<pid>`, once per point and test, because the
+daemon is never told when the run ends and cannot wait for a flush. The task
+merges those files into the coverage map. The branch costs the guard 11 bytes,
+29 in all: still under the 35 the JIT always inlines, so the runner's own
+process pays nothing for it (#13).
+
 ## Code that runs when its class loads
 
 The initializer of a top-level property or of an `object`'s (a companion's
