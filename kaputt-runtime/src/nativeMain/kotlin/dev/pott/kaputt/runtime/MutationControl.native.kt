@@ -16,6 +16,11 @@ internal actual fun isCoverageRun(): Boolean = false
 
 internal actual fun recordReached(id: String) = Unit
 
+internal actual fun registerCoverageTable(
+    ids: List<String>,
+    reached: BooleanArray,
+) = Unit
+
 internal actual fun writeCoverage() = Unit
 
 actual fun mutationCurrentTest(name: String?) = Unit

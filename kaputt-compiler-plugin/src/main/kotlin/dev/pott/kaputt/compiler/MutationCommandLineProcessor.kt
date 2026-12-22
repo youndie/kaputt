@@ -11,6 +11,7 @@ object MutationPluginNames {
     const val PLUGIN_ID = "dev.pott.kaputt"
     const val RUNTIME_PACKAGE = "dev.pott.kaputt.runtime"
     const val GUARD_FUNCTION = "isMutationActive"
+    const val COVERAGE_TABLE_FUNCTION = "mutationCoverageTable"
     const val DEADLINE_FUNCTION = "mutationCheckDeadline"
     const val NULL_POINTER_FUNCTION = "mutationNullPointer"
     const val DISABLE_ANNOTATION = "$RUNTIME_PACKAGE.DisableMutation"

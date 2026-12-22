@@ -6,6 +6,7 @@ import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
+import org.jetbrains.kotlin.platform.jvm.isJvm
 import java.io.File
 
 class MutationIrGenerationExtension(
@@ -25,7 +26,7 @@ class MutationIrGenerationExtension(
                         FqName(MutationPluginNames.RUNTIME_PACKAGE),
                         Name.identifier(MutationPluginNames.GUARD_FUNCTION),
                     ),
-                ).singleOrNull()
+                ).singleOrNull { it.owner.parameters.size == 1 }
                 ?: error(
                     "Mutation runtime (dev.pott.kaputt:runtime) is missing from the compile " +
                         "classpath. The dev.pott.kaputt Gradle plugin adds it automatically.",
@@ -48,6 +49,31 @@ class MutationIrGenerationExtension(
                     ),
                 ).single()
 
+        // Coverage is recorded on the JVM only; other targets keep the guard that names only its id.
+        val coverage =
+            if (pluginContext.platform.isJvm()) {
+                CoverageSymbols(
+                    guard =
+                        pluginContext
+                            .referenceFunctions(
+                                CallableId(
+                                    FqName(MutationPluginNames.RUNTIME_PACKAGE),
+                                    Name.identifier(MutationPluginNames.GUARD_FUNCTION),
+                                ),
+                            ).single { it.owner.parameters.size == 3 },
+                    tableFactory =
+                        pluginContext
+                            .referenceFunctions(
+                                CallableId(
+                                    FqName(MutationPluginNames.RUNTIME_PACKAGE),
+                                    Name.identifier(MutationPluginNames.COVERAGE_TABLE_FUNCTION),
+                                ),
+                            ).single(),
+                )
+            } else {
+                null
+            }
+
         val symbols = MutationIrSymbols(pluginContext)
         val points = mutableListOf<MutationPoint>()
         val skipped = mutableListOf<MutationTransformer.SkippedFunction>()
@@ -55,6 +81,7 @@ class MutationIrGenerationExtension(
             val filePath = file.fileEntry.name
             val packageAndFileName = "${file.packageFqName.asString()}.${File(filePath).name}"
             if (!filter.matches(filePath, packageAndFileName)) return@forEach
+            val table = coverage?.let { FileCoverageTable(pluginContext, it, file) }
             file.transform(
                 MutationTransformer(
                     context = pluginContext,
@@ -67,9 +94,11 @@ class MutationIrGenerationExtension(
                     maxMutationsPerFunction = maxMutationsPerFunction,
                     sink = points::add,
                     skippedSink = skipped::add,
+                    coverageTable = table,
                 ),
                 null,
             )
+            table?.finish()
         }
 
         outputDir.mkdirs()
