@@ -14,6 +14,9 @@ const val MUTATION_PROPERTY: String = "kotlin.mutation"
  */
 const val MUTATION_COVERAGE_ENV: String = "KOTLIN_MUTATION_COVERAGE"
 
+/** JVM-only system property override of [MUTATION_COVERAGE_ENV], used by in-process tooling tests. */
+const val MUTATION_COVERAGE_PROPERTY: String = "kotlin.mutation.coverage"
+
 /**
  * Environment variable holding how long a single mutant may run, in
  * milliseconds. Unset or zero leaves the loop deadline off.
@@ -26,6 +29,12 @@ internal expect fun readDeadlineMillis(): Long
 
 /** Records an executed mutation point; a no-op unless a coverage run is active. */
 internal expect fun recordReached(id: String)
+
+/** Makes [reached] part of the coverage the run writes, its slot `i` standing for `ids[i]`. */
+internal expect fun registerCoverageTable(
+    ids: List<String>,
+    reached: BooleanArray,
+)
 
 internal expect fun isCoverageRun(): Boolean
 
@@ -97,6 +106,35 @@ private val coverageRun: Boolean = isCoverageRun()
 fun isMutationActive(id: String): Boolean {
     if (coverageRun) recordReached(id)
     return id == _activeMutation
+}
+
+/**
+ * The guard a JVM compilation injects: the point's slot in its file's table is passed with it, so a
+ * coverage run records a hit as one store and calls nothing.
+ *
+ * Instrumented methods are large, and a call left in every guard is more than the JIT inlines into
+ * them. kesh's expiry cycle, which has a time budget of its own, deleted 33 of 100 000 keys a cycle
+ * in a coverage baseline whose guards called a recorder that did nothing at all, and every key with
+ * the guard storing into a field: the call, not the bookkeeping, was the cost (#17). Keep this body
+ * free of calls and small enough to be inlined at every guard.
+ */
+fun isMutationActive(
+    id: String,
+    reached: BooleanArray,
+    index: Int,
+): Boolean {
+    if (coverageRun) reached[index] = true
+    return id == _activeMutation
+}
+
+/**
+ * Creates the coverage table of one source file, called once from the class the compiler adds to
+ * it. [chunks] are the ids of the file's points in slot order, joined by commas: one string
+ * constant would cap a file at about 5 000 points.
+ */
+fun mutationCoverageTable(vararg chunks: String): BooleanArray {
+    val ids = chunks.flatMap { it.split(',') }
+    return BooleanArray(ids.size).also { registerCoverageTable(ids, it) }
 }
 
 /** Called by generated safe-call mutants: emulates `!!` on a null receiver. */

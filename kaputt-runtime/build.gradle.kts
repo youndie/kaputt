@@ -12,6 +12,9 @@ kotlin {
     jvm {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+            // Only generated code calls into the runtime. A parameter check costs bytes in every
+            // guard, and the guard has to stay small enough to be inlined everywhere (#17).
+            freeCompilerArgs.add("-Xno-param-assertions")
         }
     }
     // Say the same in the published metadata: without the attribute a consumer on an older JVM

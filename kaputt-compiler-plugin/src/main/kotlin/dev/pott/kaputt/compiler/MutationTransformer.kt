@@ -75,6 +75,8 @@ class MutationTransformer(
     private val maxMutationsPerFunction: Int,
     private val sink: (MutationPoint) -> Unit,
     private val skippedSink: (SkippedFunction) -> Unit,
+    /** Set on a JVM compilation: guards then record coverage into the file's table. */
+    private val coverageTable: FileCoverageTable? = null,
 ) : IrElementTransformerVoid() {
     /** A function whose mutation count hit [maxMutationsPerFunction]. */
     data class SkippedFunction(
@@ -803,7 +805,7 @@ class MutationTransformer(
         val builder = DeclarationIrBuilder(context, scope.symbol, plan.startOffset, plan.endOffset)
         return builder.irIfThenElse(
             type = type,
-            condition = builder.guardCall(point.id),
+            condition = coverageTable?.guardCall(builder, point.id) ?: builder.guardCall(point.id),
             thenPart = plan.mutantFactory(builder),
             elsePart = original,
         )

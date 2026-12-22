@@ -50,6 +50,15 @@ The baseline records which tests execute each mutation point, and each mutant
 then runs only those tests. A mutant no test reaches is reported as survived
 without being run, since nothing could detect it.
 
+Recording happens inside the code under test, on every evaluation of every
+guard, so it has to cost close to nothing: a test with a time budget of its own
+sees it. On the JVM each source file gets a table, a class the compiler adds
+holding one `BooleanArray` with a slot per mutation point, and each guard is
+handed its slot. A hit is one store; which test it belongs to is settled when
+the next test starts. A guard that called a recorder, even one that did nothing,
+was more than the JIT inlines into instrumented methods, and an expiry loop
+bounded at 25 ms a cycle got through a third of its work in the baseline (#17).
+
 Tests whose runner loads the code in its own classloader, Robolectric among
 them, execute out of sight of this recording. Their mutants would be filtered
 away as unreachable and reported as survived without running, so a run that
