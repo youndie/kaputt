@@ -295,7 +295,7 @@ class MutationWiringTest {
     }
 
     @Test
-    fun `GIVEN a module tested only from a module that depends on it WHEN mutationTest runs THEN that module's tests kill its mutants (#14)`() {
+    fun `GIVEN a module tested only from another module WHEN mutationTest runs THEN those tests kill its mutants (#14)`() {
         File(projectDir, "settings.gradle.kts").writeText("rootProject.name = \"wiring\"\ninclude(\"lib\", \"app\")\n")
         File(projectDir, "build.gradle.kts").writeText("")
         val lib = File(projectDir, "lib")
