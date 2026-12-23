@@ -74,31 +74,87 @@ class MutationCoverageTableTest {
 
     @Test
     fun `GIVEN a coverage run WHEN code runs THEN the points it reached are written and the others are not`() {
+        val reached =
+            reachedIn(fixture) { loader ->
+                assertEquals(3, invokeStatic(loader, CLASS, "countAbove", listOf(1, 5, 7, 9), 4))
+            }
+
+        val onLine = { line: Int ->
+            fixture.mutations
+                .filter { it.line == line }
+                .map { it.id }
+                .toSet()
+        }
+        val counted = onLine(SOURCE.lineOf("// counted"))
+        val unused = onLine(SOURCE.lineOf("// never called"))
+        assertTrue(counted.isNotEmpty() && unused.isNotEmpty())
+        assertTrue(reached.containsAll(counted), "reached $reached, missing ${counted - reached}")
+        assertTrue(reached.intersect(unused).isEmpty(), "never called, yet reached: ${reached.intersect(unused)}")
+    }
+
+    @Test
+    fun `GIVEN Crypto kt and Crypto jvm kt in one package WHEN their code runs THEN each file records its own points`() {
+        assertFilesRecordTheirOwnPoints("commonMain/Crypto.kt", "jvmMain/Crypto.jvm.kt")
+    }
+
+    @Test
+    fun `GIVEN two files of one name in one package WHEN their code runs THEN each file records its own points`() {
+        assertFilesRecordTheirOwnPoints("commonMain/Crypto.kt", "jvmMain/Crypto.kt")
+    }
+
+    /**
+     * Compiles a file with many mutation points and one with few, in one package, and runs one of
+     * them at a time. When both got a table of one name, the last one written served both files: the
+     * many ran past its end and the few were credited with the other file's points. Classes rather
+     * than top-level functions: two files of one name may not both have a file facade.
+     */
+    private fun assertFilesRecordTheirOwnPoints(
+        large: String,
+        small: String,
+    ) {
+        val compiled =
+            MutationCompilerHarness.compile(
+                mapOf(
+                    large to "package fixture\n\nclass Large { fun run(a: Int): Int = (a * 2 + 1) * 3 - 4 }\n",
+                    small to "package fixture\n\nclass Small { fun run(a: Int): Boolean = a > 0 }\n",
+                ),
+            )
+        val idsOf = { path: String ->
+            compiled.mutations
+                .filter { it.filePath.endsWith("/$path") }
+                .map { it.id }
+                .toSet()
+        }
+        assertTrue(idsOf(small).isNotEmpty() && idsOf(small).size < idsOf(large).size)
+
+        val reachedBy = { name: String ->
+            reachedIn(compiled) { loader ->
+                val type = loader.loadClass("fixture.$name")
+                type.getMethod("run", Int::class.java).invoke(type.getConstructor().newInstance(), 1)
+            }
+        }
+        assertEquals(idsOf(large), reachedBy("Large"))
+        assertEquals(idsOf(small), reachedBy("Small"))
+    }
+
+    /** The ids of the points [block] reaches in a coverage run of [compiled]. */
+    private fun reachedIn(
+        compiled: MutationCompilerHarness.CompiledFixture,
+        block: (ClassLoader) -> Any?,
+    ): Set<String> {
         val dir = createTempDirectory("kaputt-coverage").toFile()
         try {
             val file = dir.resolve("coverage.tsv")
             System.setProperty(MUTATION_COVERAGE_PROPERTY, file.path)
             try {
-                withMutant(fixture, null) { loader ->
-                    assertEquals(3, invokeStatic(loader, CLASS, "countAbove", listOf(1, 5, 7, 9), 4))
+                withMutant(compiled, null) { loader ->
+                    block(loader)
                     invokeStatic(loader, "dev.pott.kaputt.runtime.MutationControlKt", "flushMutationCoverage")
                 }
             } finally {
                 System.clearProperty(MUTATION_COVERAGE_PROPERTY)
             }
-            val reached = file.readLines().map { it.substringBefore('\t') }.toSet()
-
-            val onLine = { line: Int ->
-                fixture.mutations
-                    .filter { it.line == line }
-                    .map { it.id }
-                    .toSet()
-            }
-            val counted = onLine(SOURCE.lineOf("// counted"))
-            val unused = onLine(SOURCE.lineOf("// never called"))
-            assertTrue(counted.isNotEmpty() && unused.isNotEmpty())
-            assertTrue(reached.containsAll(counted), "reached $reached, missing ${counted - reached}")
-            assertTrue(reached.intersect(unused).isEmpty(), "never called, yet reached: ${reached.intersect(unused)}")
+            return file.readLines().map { it.substringBefore('\t') }.toSet()
         } finally {
             dir.deleteRecursively()
         }

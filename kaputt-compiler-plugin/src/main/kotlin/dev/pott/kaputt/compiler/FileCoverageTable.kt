@@ -31,6 +31,8 @@ import org.jetbrains.kotlin.ir.util.constructors
 import org.jetbrains.kotlin.ir.util.createThisReceiverParameter
 import org.jetbrains.kotlin.name.Name
 import java.io.File
+import java.security.MessageDigest
+import java.util.HexFormat
 
 /** The runtime functions a JVM compilation records coverage through. */
 class CoverageSymbols(
@@ -60,7 +62,7 @@ class FileCoverageTable(
     private val holder: IrClass by lazy {
         context.irFactory
             .buildClass {
-                name = Name.identifier("${File(file.fileEntry.name).name.substringBefore('.').toJvmIdentifier()}\$KaputtCoverage")
+                name = Name.identifier(holderName(file.fileEntry.name))
                 kind = ClassKind.CLASS
                 visibility = DescriptorVisibilities.PUBLIC
                 modality = Modality.FINAL
@@ -134,10 +136,26 @@ class FileCoverageTable(
         file.addChild(holder)
     }
 
+    /**
+     * `Crypto_kt_<hash of the path>$KaputtCoverage`. One package may hold `Crypto.kt` and
+     * `Crypto.jvm.kt`, or two files of one name from two source sets or modules; tables of one name
+     * overwrite each other, and the guards of the losing file index an array of another length. The
+     * path is what tells those files apart, as it does in a mutation id. It is hashed rather than
+     * numbered within the compilation: an incremental one sees only some of the files, and would
+     * number them differently.
+     */
+    private fun holderName(filePath: String): String {
+        val hash = MessageDigest.getInstance("SHA-1").digest(filePath.toByteArray())
+        val pathHash = HexFormat.of().formatHex(hash).take(PATH_HASH_LENGTH)
+        return "${File(filePath).name.toJvmIdentifier()}_$pathHash\$KaputtCoverage"
+    }
+
     private fun String.toJvmIdentifier(): String = map { if (it.isLetterOrDigit() || it == '_') it else '_' }.joinToString("")
 
     companion object {
         val ORIGIN: IrDeclarationOrigin = IrDeclarationOriginImpl("KAPUTT_COVERAGE_TABLE", isSynthetic = true)
+
+        private const val PATH_HASH_LENGTH = 12
 
         /** Thirteen bytes an id: a chunk stays far below the 65 535 bytes of one string constant. */
         private const val IDS_PER_CHUNK = 2_000
