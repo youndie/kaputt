@@ -33,9 +33,19 @@ object MutationCompilerHarness {
         source: String,
         extraPluginOptions: List<String> = emptyList(),
         withSerialization: Boolean = false,
+    ): CompiledFixture = compile(mapOf("Fixture.kt" to source), extraPluginOptions, withSerialization)
+
+    /** Compiles [sources], keyed by their path below the source root, in one compilation. */
+    fun compile(
+        sources: Map<String, String>,
+        extraPluginOptions: List<String> = emptyList(),
+        withSerialization: Boolean = false,
     ): CompiledFixture {
         val workDir = createTempDirectory("mutation-plugin-test").toFile()
-        val sourceFile = workDir.resolve("Fixture.kt").apply { writeText(source) }
+        val sourceFiles =
+            sources.map { (path, source) ->
+                workDir.resolve(path).apply { parentFile.mkdirs() }.apply { writeText(source) }
+            }
         val outputDir = workDir.resolve("classes")
         val mutationDir = workDir.resolve("mutation")
 
@@ -50,7 +60,7 @@ object MutationCompilerHarness {
                 addPluginOption("enabled=true")
                 addPluginOption("outputDir=${mutationDir.absolutePath}")
                 extraPluginOptions.forEach(::addPluginOption)
-                add(sourceFile.absolutePath)
+                sourceFiles.forEach { add(it.absolutePath) }
             }
 
         val messages = ByteArrayOutputStream()
